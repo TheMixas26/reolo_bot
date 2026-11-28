@@ -33,4 +33,7 @@ class CardGamePlugin:
         # TODO: назначить персону
         logger.say("Не назначенное имя для карт")
         CardGamePlugin.register_handlers(context)
-        init_cardgame_database()
+
+    @staticmethod
+    async def initialize(context):
+        await init_cardgame_database()

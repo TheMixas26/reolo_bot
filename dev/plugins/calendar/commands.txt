@@ -1,0 +1,4 @@
+[predlojka_user]
+today - {CALENDAR_DATE_LABEL} на сегодня
+nearest_event - Ближайшие праздники календаря
+all_events - Все праздники {CALENDAR_NAME}

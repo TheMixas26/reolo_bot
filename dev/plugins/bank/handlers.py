@@ -187,47 +187,53 @@ def register_handlers(context: AppContext):
 
     @bank_router.message(Command("dice"))
     async def command_dice(message: Message):
-        log_command_usage("bank_bot", "dice")
-        if message.text.split() < 2:
+        log_command_usage("bank", "dice", message)
+
+        parts = (message.text or "").split()
+        if len(parts) < 2:
             await message.reply(TEXT("dice_info"))
             return
-        if message.text.split() > 2:
+        if len(parts) > 2:
+            await message.reply(TEXT("err", "wrong_dice_usage"))
+            return
+
+        try:
+            bet = int(parts[1])
+        except (TypeError, ValueError):
+            await message.reply(TEXT("err", "wrong_dice_usage"))
+            return
+
+        if bet <= 0:
             await message.reply(TEXT("err", "wrong_dice_usage"))
             return
 
         try:
             balance = await get_balance(message.from_user.id)
-            _, bet = message.text.split()
 
             if balance < bet:
                 await message.reply(TEXT("err", "not_enought_money"))
                 return
-            
+
             remains = await history.increase(message.from_user.id)
 
-            result: Message = await bank_bot.send_dice(message.from_user.id)
+            result: Message = await bank_bot.send_dice(message.chat.id)
 
             if result.dice.value <= 3:
-                await result.reply(TEXT("dice/lose", remains=remains))
                 await set_balance(message.from_user.id, balance - bet)
-                return
-        
-            elif result.dice.value > 3:
-                await result.reply(TEXT("dice/win", remains=remains))
-                await set_balance(message.from_user.id, balance*1.5)
+                await result.reply(TEXT("dice/lose", remains=remains))
                 return
 
-            else:
-                raise ValueError
-
+            prize = int(bet * 1.5)
+            await set_balance(message.from_user.id, balance - bet + prize)
+            await result.reply(TEXT("dice/win", prize=prize, remains=remains))
 
         except DiceHistoryLimitError:
-            await message.reply(TEXT("err/dice_limit"))
+            await message.reply(TEXT("err", "dice_limit"))
             return
 
         except Exception as e:
-            await message.reply("err/unknown_error")
-            await bank_bot.send_message(admin_id, e)
+            await message.reply(TEXT("err", "unknown_error"))
+            await bank_bot.send_message(admin_id, str(e))
             return
 
 

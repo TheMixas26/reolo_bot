@@ -9,6 +9,76 @@
     "cg_btn_defend": "Защищаться",
     "cg_btn_cancel_battle": "Отменить бой",
     "cg_btn_choose_another": "Выбрать другую карту",
-    "cg_btn_back": "Назад"
+    "cg_btn_back": "Назад",
+
+    "pack_menu": {
+        "title": "🎁 <b>Выберите пак для открытия</b>",
+        "balance": "Ваш баланс: <b>{balance}</b> {currency}",
+        "description": "В каждом паке лежат 3 карты только из своей категории.",
+        "item": "• {name} | {price} {currency}{description}"
+    },
+
+    "pack_animation": {
+        "phrases": {
+            "1": "Пак ложится на стол...",
+            "2": "Фольга трещит и раскрывается...",
+            "3": "Карты уже мелькают в свете...",
+            "4": "Последний рывок...",
+            "default": "Открываем пак..."
+        },
+        "frame": "🎁 <b>{pack_name}</b>\n{phrase}\n\n{filled}{empty}"
+    },
+
+    "pack_result": {
+        "title": "✨ <b>Пак «{pack_name}» открыт!</b>",
+        "balance": "Остаток: <b>{balance}</b> {currency}"
+    },
+
+    "wallet": "💰 Ваш карточный бюджет: <b>{balance}</b> {currency}",
+
+    "battle_moved": "Притормози, дружище! Вся RPG система переехала в {rpg_bot_name}. Не волнуйся, формально это всё ещё я, просто вынесенная часть проекта. Бегом в него!\n\n{rpg_bot_username}",
+
+    "events": {
+        "empty": "Сейчас активных карточных ивентов нет.",
+        "title": "🏛 <b>Активные карточные ивенты:</b>",
+        "item": "#{id} {title} — награда {reward} {currency}{description}"
+    },
+
+    "admin": {
+        "events_empty": "Карточных ивентов пока нет.",
+        "events_title": "Ивенты карточной игры:",
+        "events_item": "#{id} [{status}] {title} — {reward} {currency}",
+        "packs_empty": "Паков пока нет.",
+        "packs_title": "Паки карточной игры:",
+        "pack_item": "#{id} {name} — {price} {currency} ({status})",
+        "pack_status_active": "активен",
+        "pack_status_hidden": "скрыт"
+    },
+
+    "invite": {
+        "mode_duel": "дуэль",
+        "mode_team": "командный бой",
+        "text": "⚔️ <b>Вызов на {mode}</b>\n\n{initiator} вызывает {opponent}.\nПодтвердите участие, чтобы перейти к выбору карт."
+    },
+
+    "selection": {
+        "waiting": "Ожидание выбора.",
+        "empty": "ничего",
+        "text": "🃏 <b>Выбор карт</b>\n\nСейчас выбирает: {selector}\nНужно карт: {target_count}\nУже выбрано: {selected_count}\nТекущий выбор: {selected_names}"
+    },
+
+    "lobby_ready": {
+        "mode_duel": "Дуэль",
+        "mode_team": "Командный бой",
+        "text": "⚔️ {title} начинается\n\n{initiator}: {left}\n{opponent}: {right}"
+    },
+
+    "err": {
+        "no_packs": "Нет доступных паков для открытия.",
+        "pack_unavailable": "Пак недоступен.",
+        "pack_empty": "В этом паке пока нет карт. Сначала добавьте их админской командой.",
+        "not_enough_money": "Недостаточно средств. Нужно {price}, у вас {balance}.",
+        "pack_not_found": "Пак «{pack_name}» не найден."
+    }
 
 }

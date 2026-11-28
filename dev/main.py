@@ -76,8 +76,9 @@ enabled_plugins = [
     AchievementsPlugin,
     CalendarPlugin,
     CardGamePlugin,
-    SponsorshipPlugin,
+    # SponsorshipPlugin,
     MafiaPlugin,
+    # PassportPlugin,
 ]
 
 load_texts(enabled_plugins)
@@ -123,6 +124,15 @@ async def run_pre_launch_tests():
     return False
 
 
+async def initialize_plugins() -> None:
+    """Инициализирует схемы БД и сиды плагинов после старта event loop."""
+    for plugin in (CorePlugin, *enabled_plugins):
+        initializer = getattr(plugin, "initialize", None)
+        if initializer is None:
+            continue
+        await initializer(context)
+
+
 async def run(skip_tests: bool = False, notify_admin: bool = False) -> None:
     with open("bot_errors.log", "w", encoding="utf-8") as file:
         file.write("=== Новая сессия ===\n")
@@ -144,6 +154,12 @@ async def run(skip_tests: bool = False, notify_admin: bool = False) -> None:
         logger.info("📋 Создание all_texts.json...")
         from varibles.dialogue_loader import see_drama_script
         see_drama_script()
+
+    try:
+        await initialize_plugins()
+    except Exception as error:
+        kochegar.say(f"Не удалось инициализировать базу данных: {error}", "error")
+        raise
 
     scheduler.start()
     varya.say("Я на месте. (•̀ᴗ•́)و")
@@ -186,7 +202,7 @@ if __name__ == "__main__":
         async def _shutdown():
             """
             P.S. Эта херня работает!!!! Вызывая ошибку на очень много строк.... Но это успешно завершает процесс!!!!
-            Когда-нибудь я это исправлю, TODO: почини это
+            Когда-нибудь я это исправлю, # TODO: почини это
             """
             try:
                 # -задачи
@@ -226,7 +242,7 @@ if __name__ == "__main__":
             pass
 
     async def _run_and_wait():
-        task = asyncio.create_task(run(skip_tests=args.skip_tests, notify_admin=args.notify_admin))
+        task = asyncio.create_task(run(skip_tests=args.skip_tests, notify_admin=args.notify_admin)) # TODO: Угадайте что, разумеется это не работает! Починить...
         await stop_event.wait()
         task.cancel()
         try:

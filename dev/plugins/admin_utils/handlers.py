@@ -20,14 +20,11 @@ class AdminStates(StatesGroup):
 
 def register_handlers(context) -> Router:
     admin = context.admin_id
-    router = Router(name="admin-utils-plugin")
-
-    def _is_admin(message: Message) -> bool:
-        return message.from_user.id == admin
+    router = Router(name="admin-utils-plugin") 
 
     @router.message(Command("fake_post"))
     async def handle_fake_post(message: Message, state: FSMContext):
-        if not _is_admin(message):
+        if message.from_user.id != admin:
             return
         log_command_usage("predlojka", "fake_post", message)
 
@@ -58,7 +55,7 @@ def register_handlers(context) -> Router:
 
     @router.message(AdminStates.waiting_for_fake_post)
     async def handle_fake_post_text(message: Message, state: FSMContext):
-        if not _is_admin(message):
+        if message.from_user.id != admin:
             return
         try:
             await message.bot.send_message(context.channel, message.text)
@@ -71,14 +68,13 @@ def register_handlers(context) -> Router:
                 metadata={"mode": "text"},
             )
         except Exception as error:
-            # TODO: texts.json
-            await message.answer(f"(╥﹏╥) Ошибка при отправке поста: {error}")
+            await message.answer(TEXT("err/fake_post_send", error=error))
         finally:
             await state.clear()
 
     @router.message(Command("stop_bot"))
     async def stop_bot(message: Message):
-        if not _is_admin(message):
+        if message.from_user.id != admin:
             return
         log_command_usage("predlojka", "stop_bot", message)
         await message.reply(TEXT("stop_bot"))
@@ -87,7 +83,7 @@ def register_handlers(context) -> Router:
 
     @router.message(Command("update_bot"))
     async def update_bot(message: Message):
-        if not _is_admin(message):
+        if message.from_user.id != admin:
             return
         log_command_usage("predlojka", "update_bot", message)
         await message.reply(TEXT("update_bot"))
@@ -96,7 +92,8 @@ def register_handlers(context) -> Router:
 
     @router.message(Command("broadcast"))
     async def public_notify_command(message: Message, state: FSMContext):
-        if not _is_admin(message):
+        if message.from_user.id != admin:
+            await message.answer(TEXT("not_an_admin"))
             return
         log_command_usage("predlojka", "broadcast", message)
         await message.reply(TEXT("broadcast_start"))
@@ -109,10 +106,11 @@ def register_handlers(context) -> Router:
 
     @router.message(AdminStates.waiting_for_broadcast)
     async def handle_public_notify(message: Message, state: FSMContext):
-        if not _is_admin(message):
+        if message.from_user.id != admin:
+            await message.answer(TEXT("not_an_admin"))
             return
         try:
-            users = get_all_users()
+            users = await get_all_users()
             sent_count = 0
             for user in users:
                 try:
@@ -129,8 +127,7 @@ def register_handlers(context) -> Router:
             )
             await message.reply(TEXT("broadcast_done"))
         except Exception as error:
-            # TODO: texts.json
-            await message.reply(f"(╥﹏╥) Ошибка при рассылке: {error}")
+            await message.reply(TEXT("err/broadcast", error=error))
         finally:
             try:
                 await state.clear()
@@ -144,7 +141,7 @@ def register_handlers(context) -> Router:
 
     @router.message(Command("send_actual_db"))
     async def send_actual_db(message: Message):
-        if not _is_admin(message):
+        if message.from_user.id != admin:
             await message.reply(TEXT("not_an_admin"))
             return
         log_command_usage("predlojka", "send_actual_db", message)
@@ -159,7 +156,7 @@ def register_handlers(context) -> Router:
     @router.message(Command("send_smth"))
     async def handle_send_personal_daily(message: Message):
         log_command_usage("predlojka", "send_smth", message)
-        if not _is_admin(message):
+        if message.from_user.id != admin:
             return
         command_text = message.text.replace("/send_smth", "").strip()
         try:
@@ -167,20 +164,16 @@ def register_handlers(context) -> Router:
             user_id = int(user_id_str.strip())
             text_to_send = text_to_send.strip()
         except ValueError:
-            # TODO: texts.json
-            await message.reply("Ошибка формата. Используйте: /send_smth ID|текст сообщения")
+            await message.reply(TEXT("err/send_smth_format"))
             return
         except Exception as error:
-            # TODO: texts.json
-            await message.reply(f"Произошла ошибка: {error}")
+            await message.reply(TEXT("err/send_smth_unexpected", error=error))
             return
 
         try:
             await message.bot.send_message(user_id, text_to_send)
-            # TODO: texts.json
-            await message.reply(f"Сообщение успешно отправлено получателю с ID {user_id}.")
+            await message.reply(TEXT("send_smth_success", user_id=user_id))
         except Exception as error:
-            # TODO: texts.json
-            await message.reply(f"Не удалось отправить сообщение получателю с ID {user_id}. Ошибка: {error}")
+            await message.reply(TEXT("err/send_smth_failed", user_id=user_id, error=error))
 
     return router

@@ -1,0 +1,6 @@
+[predlojka_admin]
+edit_currency - Изменить курс валюты
+
+[bank_user]
+start - Запустить банкового бота
+bank - Открыть меню {BANK_MENU_TITLE}

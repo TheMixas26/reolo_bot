@@ -30,7 +30,7 @@ GameSession = DuelSession | TeamBattleSession
 _active_sessions: dict[int, GameSession] = {}
 
 
-# TODO: возможно, чтоит разбить на большее кол-во файлов, но однозначно texts.json
+# TODO: возможно, стоит разбить на большее количество файлов.
 
 
 def start_duel(
@@ -79,8 +79,8 @@ def _selection_limit(lobby) -> int:
         return 1 if lobby.mode == "duel" else TEAM_SIZE
 
 
-def _find_card_in_inventory(user_id: int, card_id: int) -> dict | None:
-    inventory = get_inventory(user_id)
+async def _find_card_in_inventory(user_id: int, card_id: int) -> dict | None:
+    inventory = await get_inventory(user_id)
     return next((card for card in inventory if int(card["id"]) == card_id), None)
 
 
@@ -341,127 +341,159 @@ def format_card_catalog(cards: list[dict]) -> str:
 
 def format_pack_menu(packs: list[dict], balance: int) -> str:
     lines = [
-        # TODO: texts.json
-        "🎁 <b>Выберите пак для открытия</b>",
+        TEXT("pack_menu/title"),
         "",
-        f"Ваш баланс: <b>{balance}</b> {CURRENCY_NAME_GENITIVE}",
-        "В каждом паке лежат 3 карты только из своей категории.",
+        TEXT("pack_menu/balance", balance=balance, currency=CURRENCY_NAME_GENITIVE),
+        TEXT("pack_menu/description"),
     ]
     for pack in packs:
         description = f" — {escape(pack['description'])}" if pack.get("description") else ""
-        lines.append(f"• {escape(pack['name'])} | {pack['price']} {CURRENCY_SHORT_NAME}{description}")
+        lines.append(
+            TEXT(
+                "pack_menu/item",
+                name=escape(pack["name"]),
+                price=pack["price"],
+                currency=CURRENCY_SHORT_NAME,
+                description=description,
+            )
+        )
     return "\n".join(lines)
 
 
 def format_pack_animation_frame(pack_name: str, step: int, total_steps: int) -> str:
     filled = "■" * step
     empty = "□" * max(0, total_steps - step)
-    # TODO: texts.json
     phrases = {
-        1: "Пак ложится на стол...",
-        2: "Фольга трещит и раскрывается...",
-        3: "Карты уже мелькают в свете...",
-        4: "Последний рывок...",
+        1: TEXT("pack_animation/phrases/1"),
+        2: TEXT("pack_animation/phrases/2"),
+        3: TEXT("pack_animation/phrases/3"),
+        4: TEXT("pack_animation/phrases/4"),
     }
-    phrase = phrases.get(step, "Открываем пак...")
-    return f"🎁 <b>{escape(pack_name)}</b>\n{phrase}\n\n{filled}{empty}"
+    phrase = phrases.get(step, TEXT("pack_animation/phrases/default"))
+    return TEXT(
+        "pack_animation/frame",
+        pack_name=escape(pack_name),
+        phrase=phrase,
+        filled=filled,
+        empty=empty,
+    )
 
 
 def format_pack_result(pack_name: str, cards: list[dict], balance: int | None = None) -> str:
-    # TODO: texts.json
-    lines = [f"✨ <b>Пак «{escape(pack_name)}» открыт!</b>"]
+    lines = [TEXT("pack_result/title", pack_name=escape(pack_name))]
     if balance is not None:
-        lines.append(f"Остаток: <b>{balance}</b> {CURRENCY_NAME_GENITIVE}")
+        lines.append(TEXT("pack_result/balance", balance=balance, currency=CURRENCY_NAME_GENITIVE))
     lines.append("")
     lines.extend(f"• {format_card_line(card)}" for card in cards)
     return "\n".join(lines)
 
 
 def format_wallet(balance: int) -> str:
-    # TODO: texts.json
-    return f"💰 Ваш карточный бюджет: <b>{balance}</b> {CURRENCY_NAME_GENITIVE}"
+    return TEXT("wallet", balance=balance, currency=CURRENCY_NAME_GENITIVE)
 
 
 def format_event_list(events: list[dict]) -> str:
     if not events:
-        # TODO: texts.json
-        return "Сейчас активных карточных ивентов нет."
+        return TEXT("events/empty")
 
-    # TODO: texts.json
-    lines = ["🏛 <b>Активные карточные ивенты:</b>", ""]
+    lines = [TEXT("events/title"), ""]
     for event in events:
         description = f"\n{escape(event['description'])}" if event.get("description") else ""
-        lines.append(f"#{event['id']} {escape(event['title'])} — награда {event['reward']} {CURRENCY_SHORT_NAME}{description}")
+        lines.append(
+            TEXT(
+                "events/item",
+                id=event["id"],
+                title=escape(event["title"]),
+                reward=event["reward"],
+                currency=CURRENCY_SHORT_NAME,
+                description=description,
+            )
+        )
         lines.append("")
     return "\n".join(lines).strip()
 
 
 def format_admin_event_list(events: list[dict]) -> str:
     if not events:
-        # TODO: texts.json
-        return "Карточных ивентов пока нет."
+        return TEXT("admin/events_empty")
 
-    # TODO: texts.json
-    lines = ["Ивенты карточной игры:"]
+    lines = [TEXT("admin/events_title")]
     for event in events:
-        lines.append(f"#{event['id']} [{event['status']}] {event['title']} — {event['reward']} {CURRENCY_SHORT_NAME}")
+        lines.append(
+            TEXT(
+                "admin/events_item",
+                id=event["id"],
+                status=event["status"],
+                title=event["title"],
+                reward=event["reward"],
+                currency=CURRENCY_SHORT_NAME,
+            )
+        )
     return "\n".join(lines)
 
 
 def format_admin_pack_list(packs: list[dict]) -> str:
     if not packs:
-        # TODO: texts.json
-        return "Паков пока нет."
+        return TEXT("admin/packs_empty")
 
-    # TODO: texts.json
-    lines = ["Паки карточной игры:"]
+    lines = [TEXT("admin/packs_title")]
     for pack in packs:
-        # TODO: texts.json
-        status = "активен" if pack["is_active"] else "скрыт"
-        lines.append(f"#{pack['id']} {pack['name']} — {pack['price']} {CURRENCY_SHORT_NAME} ({status})")
+        status = TEXT("admin/pack_status_active") if pack["is_active"] else TEXT("admin/pack_status_hidden")
+        lines.append(
+            TEXT(
+                "admin/pack_item",
+                id=pack["id"],
+                name=pack["name"],
+                price=pack["price"],
+                currency=CURRENCY_SHORT_NAME,
+                status=status,
+            )
+        )
     return "\n".join(lines)
 
 
 def format_invite(lobby: "ChallengeLobby") -> str:
-    # TODO: texts.json
-    mode_title = "дуэль" if lobby.mode == "duel" else "командный бой"
-    # TODO: texts.json
-    return (
-        f"⚔️ <b>Вызов на {mode_title}</b>\n\n"
-        f"{format_user_name(lobby.initiator_name)} вызывает {format_user_name(lobby.opponent_name)}.\n"
-        f"Подтвердите участие, чтобы перейти к выбору карт."
+    mode_title = TEXT("invite/mode_duel") if lobby.mode == "duel" else TEXT("invite/mode_team")
+    return TEXT(
+        "invite/text",
+        mode=mode_title,
+        initiator=format_user_name(lobby.initiator_name),
+        opponent=format_user_name(lobby.opponent_name),
     )
 
 
 def format_selection_prompt(lobby: "ChallengeLobby", team_size: int) -> str:
     selector_id = lobby.current_selector_id()
     if selector_id is None:
-        # TODO: texts.json
-        return "Ожидание выбора."
+        return TEXT("selection/waiting")
 
     selected_cards = lobby.get_selection(selector_id)
-    selected_names = ", ".join(format_card_name(card) for card in selected_cards) if selected_cards else "ничего"
+    selected_names = (
+        ", ".join(format_card_name(card) for card in selected_cards)
+        if selected_cards
+        else TEXT("selection/empty")
+    )
     target_count = 1 if lobby.mode == "duel" else team_size
-    return (
-        # TODO: texts.json
-        f"🃏 <b>Выбор карт</b>\n\n"
-        f"Сейчас выбирает: {format_user_name(lobby.current_selector_name() or '')}\n"
-        f"Нужно карт: {target_count}\n"
-        f"Уже выбрано: {len(selected_cards)}\n"
-        f"Текущий выбор: {selected_names}"
+    return TEXT(
+        "selection/text",
+        selector=format_user_name(lobby.current_selector_name() or ""),
+        target_count=target_count,
+        selected_count=len(selected_cards),
+        selected_names=selected_names,
     )
 
 
 def format_lobby_ready(lobby: "ChallengeLobby") -> str:
-    # TODO: texts.json
-    title = "Дуэль" if lobby.mode == "duel" else "Командный бой"
+    title = TEXT("lobby_ready/mode_duel") if lobby.mode == "duel" else TEXT("lobby_ready/mode_team")
     left = ", ".join(str(card.get("name", "?")) for card in lobby.initiator_selection)
     right = ", ".join(str(card.get("name", "?")) for card in lobby.opponent_selection)
-    return (
-        # TODO: texts.json
-        f"⚔️ {title} начинается\n\n"
-        f"{lobby.initiator_name}: {left}\n"
-        f"{lobby.opponent_name}: {right}"
+    return TEXT(
+        "lobby_ready/text",
+        title=title,
+        initiator=lobby.initiator_name,
+        left=left,
+        opponent=lobby.opponent_name,
+        right=right,
     )
 
 def _display_name(user) -> str:
@@ -488,8 +520,8 @@ def _user_busy(user_id: int) -> bool:
     return get_session(user_id) is not None or get_lobby_by_user(user_id) is not None
 
 
-def _ensure_user(message) -> None:
-    create_user_if_missing(message.from_user.id, message.from_user.first_name, message.from_user.last_name)
+async def _ensure_user(message) -> None:
+    await create_user_if_missing(message.from_user.id, message.from_user.first_name, message.from_user.last_name)
 
 
 def _none_if_dash(value: str) -> str | None:
@@ -527,44 +559,42 @@ def _parse_update_fields(parts: list[str]) -> dict:
     return updates
 
 
-def roll_card(user_id: int, pack_name: str | None = None):
-    selected_pack = pack_name or next(iter(list_packs()), None)
+async def roll_card(user_id: int, pack_name: str | None = None):
+    packs = await list_packs()
+    selected_pack = pack_name or next(iter(packs), None)
     if selected_pack is None:
-        # TODO: texts.json
-        raise ValueError("Нет доступных паков для открытия.")
-    return open_pack(user_id, selected_pack)
+        raise ValueError(TEXT("err/no_packs"))
+    return await open_pack(user_id, selected_pack)
 
 
-def list_packs() -> list[str]:
-    return get_pack_names()
+async def list_packs() -> list[str]:
+    return await get_pack_names()
 
 
-def purchase_and_open_pack(user_id: int, pack_id: int, *, pack_size: int = PACK_SIZE) -> tuple[dict, list[dict], int]:
-    pack = get_pack_by_id(pack_id)
+async def purchase_and_open_pack(
+    user_id: int, pack_id: int, *, pack_size: int = PACK_SIZE
+) -> tuple[dict, list[dict], int]:
+    pack = await get_pack_by_id(pack_id)
     if pack is None or not pack.get("is_active"):
-        # TODO: texts.json
-        raise ValueError("Пак недоступен.")
-    if not get_cards_by_category(pack["name"]):
-        # TODO: texts.json
-        raise ValueError("В этом паке пока нет карт. Сначала добавьте их админской командой.")
+        raise ValueError(TEXT("err/pack_unavailable"))
+    if not await get_cards_by_category(pack["name"]):
+        raise ValueError(TEXT("err/pack_empty"))
 
-    balance = int(get_balance(user_id))
+    balance = int(await get_balance(user_id))
     price = int(pack["price"])
     if balance < price:
-        # TODO: texts.json
-        raise ValueError(f"Недостаточно средств. Нужно {price}, у вас {balance}.")
+        raise ValueError(TEXT("err/not_enough_money", price=price, balance=balance))
 
-    set_balance(user_id, balance - price)
-    cards = open_pack(user_id, pack["name"], pack_size=pack_size)
+    await set_balance(user_id, balance - price)
+    cards = await open_pack(user_id, pack["name"], pack_size=pack_size)
     return pack, cards, balance - price
 
 
-def open_pack(user_id: int, pack_name: str, *, pack_size: int = PACK_SIZE) -> list[dict]:
+async def open_pack(user_id: int, pack_name: str, *, pack_size: int = PACK_SIZE) -> list[dict]:
     """Открывает конкретный пак и возвращает полученные карты."""
-    pack_cards = get_cards_by_category(pack_name)
+    pack_cards = await get_cards_by_category(pack_name)
     if not pack_cards:
-        # TODO: texts.json
-        raise ValueError(f"Пак «{pack_name}» не найден.")
+        raise ValueError(TEXT("err/pack_not_found", pack_name=pack_name))
 
     rarities = list(RARITY_WEIGHTS.keys())
     weights = list(RARITY_WEIGHTS.values())
@@ -578,7 +608,7 @@ def open_pack(user_id: int, pack_name: str, *, pack_size: int = PACK_SIZE) -> li
             rarity_pool = pack_cards
 
         card = random.choice(rarity_pool)
-        add_to_inventory(user_id, card["id"])
+        await add_to_inventory(user_id, card["id"])
         cards.append(card)
 
     return cards

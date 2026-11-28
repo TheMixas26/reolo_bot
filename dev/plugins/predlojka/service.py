@@ -454,10 +454,10 @@ def _resolve_telegram_reference(attachment: MediaAttachment) -> str | None:
             return vk_ref
         return None
 
-def _build_album_media(self, post: Post, rendered_text: str, parse_mode: str | None = None) -> list:
+def _build_album_media(post: Post, rendered_text: str, parse_mode: str | None = None) -> list:
     media = []
     for index, attachment in enumerate(post.attachments):
-        file_id = self._resolve_telegram_reference(attachment)
+        file_id = _resolve_telegram_reference(attachment)
         if not file_id:
             continue
         caption = rendered_text if index == 0 else None

@@ -42,16 +42,15 @@ async def render_summary() -> str:
 
     paragraphs = []
     for plugin in REGISTRY:
-        # TODO: core texts.json
-        lines = [f"<b>{plugin.name}</b> ({plugin.persona}) — {plugin.summary}"]
+        lines = [TEXT("plugins/header", name=plugin.name, persona=plugin.persona, summary=plugin.summary)]
         if plugin.tags:
-            lines.append("Теги: " + ", ".join(plugin.tags))
+            lines.append(TEXT("plugins/tags", tags=", ".join(plugin.tags)))
 
         if plugin.monopoly:
-            lines.append("[!] Занимает чат монопольно на время сессии")
+            lines.append(TEXT("plugins/monopoly"))
 
         for touch in plugin.touches:
-            lines.append(f"• {touch}")
+            lines.append(TEXT("plugins/touch", touch=touch))
 
         paragraphs.append("\n".join(lines))
 

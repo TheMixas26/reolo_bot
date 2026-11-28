@@ -1,0 +1,3 @@
+[predlojka_user]
+allies - Посмотреть список союзников
+become_ally - Стать союзником

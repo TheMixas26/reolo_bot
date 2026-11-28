@@ -32,7 +32,12 @@ pip install -r requirements.txt
 
 2. Отредактируйте `dev/settings.py` для названий ботов, валюты и других публичных параметров.
 
-3. Создайте `dev/config.py` со своими токенами, ID чатов и секретами.
+3. Создайте `dev/config.py` со своими токенами, ID чатов и секретами
+   (шаблон: `dev/config.example.py`):
+
+```bash
+cp dev/config.example.py dev/config.py
+```
 
 4. Запускайте проект из корня репозитория:
 

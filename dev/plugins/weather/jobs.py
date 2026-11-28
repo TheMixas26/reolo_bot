@@ -12,7 +12,7 @@ async def send_weather(context):
     admin = context.admin_id
 
     try:
-        latitude, longitude = context.config.location
+        latitude, longitude = context.config.old_location
         chat_id = getattr(context.config, "chat_mishas_den", None)
 
         if chat_id is None:

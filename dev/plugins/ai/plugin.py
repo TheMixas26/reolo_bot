@@ -7,7 +7,7 @@ MANIFEST = register_manifest(PluginManifest(
         summary="Генерация ИИ ответов",
         tags=("moderation", "admin",),
         touches=(
-            "основной хендлер предложки",
+            "дополнительный хендлер предложки",
             "свои теги (#ai)",
             # smth else...
         ),

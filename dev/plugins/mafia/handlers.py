@@ -197,7 +197,7 @@ def register_handlers(context) -> Router:
         try:
             while True:
                 game.day_number += 1
- 
+
                 await run_night_phase(game)
                 deaths = service.resolve_night(game)
                 if deaths:
@@ -205,12 +205,12 @@ def register_handlers(context) -> Router:
                     await update_status_message(game, TEXT("mafia", "night/deaths", day=game.day_number, names=names))
                 else:
                     await update_status_message(game, TEXT("mafia", "night/nobody_died", day=game.day_number))
- 
+
                 winner = game.check_winner()
                 if winner:
                     await finish_game(game, winner)
                     return
- 
+
                 await run_day_discussion(game)
                 await run_day_vote(game)
                 victim = service.resolve_vote(game)
@@ -218,19 +218,19 @@ def register_handlers(context) -> Router:
                     await update_status_message(game, TEXT("mafia", "vote/executed", name=victim.name))
                 else:
                     await update_status_message(game, TEXT("mafia", "vote/nobody"))
- 
+
                 winner = game.check_winner()
                 if winner:
                     await finish_game(game, winner)
-                    games.release(game.chat_id, "mafia")
                     return
         except asyncio.CancelledError:
             logger.say("Партия прервана вручную.", "warn")
-            games.release(game.chat_id.chat.id, "mafia")
             raise
         except Exception as e:
             logger.say(f"Мафия упала с ошибкой: {e}", "error")
-            games.release(game.chat_id.chat.id, "mafia")
+        finally:
+            # Чат должен освобождаться при любом исходе: победа, отмена или падение.
+            games.release(game.chat_id, "mafia")
             service.remove_game(game.chat_id)
  
     # ------------------
@@ -267,16 +267,20 @@ def register_handlers(context) -> Router:
                     text=TEXT("mafia/not_enough_players", min_players=service.MIN_PLAYERS),
                 )
                 service.remove_game(game.chat_id)
+                games.release(game.chat_id, "mafia")
                 return
-    
+
             await bot.edit_message_reply_markup(chat_id=game.chat_id, message_id=game.status_message_id, reply_markup=None)
             await deal_roles(game)
             game.timer_task = asyncio.create_task(run_game_loop(game))
 
         except games.ChatBusyError as e:
-                    # TODO: texts.json
-                    await message.reply(f"Чат сейчас занят: {e.owner}. Дождитесь конца.")
-                    return
+            await message.reply(TEXT("mafia", "chat_busy", owner=e.owner))
+            return
+        except Exception:
+            games.release(message.chat.id, "mafia")
+            service.remove_game(message.chat.id)
+            raise
 
     @router.message(Command("mafia"), F.chat.id != chat_mishas_den)
     async def wrong_mafia_call(message: Message):

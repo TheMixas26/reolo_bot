@@ -22,7 +22,12 @@ pip install -r requirements.txt
 
 ## Где должен лежать `config.py`
 
-Проект ожидает файл `dev/config.py`.
+Проект ожидает файл `dev/config.py`. Готовый шаблон без секретов лежит в
+`dev/config.example.py`:
+
+```bash
+cp dev/config.example.py dev/config.py
+```
 
 Это важно по двум причинам:
 

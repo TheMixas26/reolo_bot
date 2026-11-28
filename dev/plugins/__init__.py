@@ -5,6 +5,7 @@ from .bank import BankPlugin
 from .birthdays import BirthdaysPlugin
 from .calendar import CalendarPlugin
 from .cardgame import CardGamePlugin
+from .passport import PassportPlugin
 from .predlojka import PredlojkaPlugin
 from .weather import WeatherPlugin
 from .sponsorship import SponsorshipPlugin
@@ -18,6 +19,7 @@ __all__ = [
     'BirthdaysPlugin',
     'CalendarPlugin',
     'CardGamePlugin',
+    'PassportPlugin',
     'PredlojkaPlugin',
     'WeatherPlugin',
     'SponsorshipPlugin',

@@ -40,6 +40,23 @@
         "Данные упакованы и доставлены. Люблю порядок! (^-^)"
     ],
 
-    "successfully_started": "Бот успешно запущен!"
+    "successfully_started": "Бот успешно запущен!",
+
+    "err": {
+        "fake_post_send": "(╥﹏╥) Ошибка при отправке поста: {error}",
+        "broadcast": "(╥﹏╥) Ошибка при рассылке: {error}",
+        "send_smth_format": "Ошибка формата. Используйте: /send_smth ID|текст сообщения",
+        "send_smth_unexpected": "Произошла ошибка: {error}",
+        "send_smth_failed": "Не удалось отправить сообщение получателю с ID {user_id}. Ошибка: {error}"
+    },
+
+    "send_smth_success": "Сообщение успешно отправлено получателю с ID {user_id}.",
+
+    "backup": {
+        "db_caption": "📦 Резервная копия PostgreSQL за {date_str}",
+        "events_caption": "📊 Сырой лог статистики за {date_str}",
+        "summary_caption": "📈 Сводка аналитики за {date_str}",
+        "panic_message": "{panic_level} АААААА!!!! {panic_level}\n\nНЕ ПОЛУЧИЛОСЬ СОЗДАТЬ РЕЗЕРВНУЮ КОПИЮ БАЗЫ!\n\nОШИБКА: {error_type}\nЧТО СЛОМАЛОСЬ: {error}\n\nПОВТОРЯЮ: БАЗА ДАННЫХ НЕ СОХРАНЕНА!\nЕСЛИ СЕРВЕР УМРЁТ — ВСЕ ДНИ РОЖДЕНИЯ СГОРЯТ!\n\nСРОЧНО НА СЕРВЕР!!! ПРЯМО СЕЙЧАС!!! НЕМЕДЛЕННО!!!"
+    }
     
 }

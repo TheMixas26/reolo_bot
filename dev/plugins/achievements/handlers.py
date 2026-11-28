@@ -14,7 +14,6 @@ def register_handlers(context) -> Router:
 
     @router.message(Command("achievements"))
     async def list_achievements_command(message: Message):
-        # TODO: в texts.json
         log_command_usage("predlojka", "achievements", message)
         achievements = await get_all_achievements()
         if not achievements:
@@ -39,9 +38,13 @@ def register_handlers(context) -> Router:
         else:
             achievements_text = TEXT("no_achievements_yet")
 
-        balance_text = f"\nВаш баланс: {balance}" if balance is not None else "\nВаш баланс пока недоступен."  # TODO: в texts.json
+        balance_text = (
+            TEXT("me_info/balance", balance=balance)
+            if balance is not None
+            else TEXT("me_info/no_balance")
+        )
         await message.reply(
-            f"Здравствуйте, {message.from_user.first_name}! Рада, что вы заинтересовались собой!)\n\n"    # TODO: в texts.json
+            f"{TEXT('me_info/greeting', name=message.from_user.first_name)}"
             f"{achievements_text}\n\n{balance_text}"
         )
 
@@ -71,7 +74,7 @@ def register_handlers(context) -> Router:
             user_id_str, achievement_code = [x.strip() for x in data.split("|", 1)]
             user_id = int(user_id_str)
             await grant_achievement(user_id, achievement_code)
-            await message.reply(f"Успешно выдала Достижение '{achievement_code}' пользователю {user_id}!")  # TODO: в texts.json
+            await message.reply(TEXT("achievement_granted", code=achievement_code, user_id=user_id))
             log_event(
                 "achievement_granted_manual",
                 bot="predlojka",
@@ -93,7 +96,7 @@ def register_handlers(context) -> Router:
             user_id_str, achievement_code = [x.strip() for x in data.split("|", 1)]
             user_id = int(user_id_str)
             await revoke_achievement(user_id, achievement_code)
-            await message.reply(f"Достижение '{achievement_code}' конфисковано у пользователя {user_id}!)))") # TODO: в texts.json
+            await message.reply(TEXT("achievement_revoked", code=achievement_code, user_id=user_id))
             log_event(
                 "achievement_revoked",
                 bot="predlojka",
@@ -114,7 +117,7 @@ def register_handlers(context) -> Router:
             command, data = message.text.split(" ", 1)
             achievement_code, conditions = [x.strip() for x in data.split("|", 1)]
             await update_achievement(achievement_code, conditions=conditions)
-            await message.reply(f"Обновила условия достижения '{achievement_code}' на '{conditions}'.") # TODO: в texts.json
+            await message.reply(TEXT("achievement_conditions_updated", code=achievement_code, conditions=conditions))
             log_event(
                 "achievement_conditions_updated",
                 bot="predlojka",

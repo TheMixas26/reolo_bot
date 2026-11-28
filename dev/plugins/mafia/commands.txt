@@ -1,0 +1,5 @@
+[predlojka_user]
+mafia - Начать партию мафии
+
+[predlojka_admin]
+mafia_stop - Остановитть партию

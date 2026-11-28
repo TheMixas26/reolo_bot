@@ -1,0 +1,6 @@
+[predlojka_user]
+
+
+[predlojka_admin]
+scheduled_posts - Посмотреть отложенные посты
+drafts - Посмотреть отложенные посты

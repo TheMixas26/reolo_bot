@@ -1,0 +1,9 @@
+[predlojka_user]
+achievements - Список всех достижений
+me - Ваши достижения и баланс
+
+[predlojka_admin]
+add_achievement - Создать новое достижение
+grant_achievement - Выдать достижение пользователю
+revoke_achievement - Отозвать достижение у пользователя
+add_conditions - Обновить условия достижения

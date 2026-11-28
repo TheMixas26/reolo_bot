@@ -18,14 +18,13 @@ def register_handlers(context) -> Router:
             today = calendar.today()
             short_date = calendar.short()
             full_date = calendar.full()
-            event = today["event"] if "event" in today else "Сегодня нет праздников."
+            event = today["event"] if "event" in today else TEXT("today/event_fallback")
 
-            # TODO: texts.json
-            response = (
-                "📅 Имперская дата сегодня:\n\n"
-                f"Короткий формат: {short_date}\n"
-                f"Полный формат: {full_date}\n"
-                f"Праздник: {event}"
+            response = TEXT(
+                "today/response",
+                short_date=short_date,
+                full_date=full_date,
+                event=event,
             )
             await message.reply(response)
         except Exception as error:
@@ -40,13 +39,14 @@ def register_handlers(context) -> Router:
 
             events = calendar.next_events(3)
 
-            # TODO: texts.json
-            response = "🎉 Ближайшие праздники Имперского календаря:\n\n"
+            response = TEXT("nearest_event/header")
             for event in events:
-                response += (
-                    f"{event['day']:02d} {event['month']} — "
-                    f"{event['name']['title']} "
-                    f"(через {event['daysLeft']} дн.)\n"
+                response += TEXT(
+                    "nearest_event/line",
+                    day=f"{event['day']:02d}",
+                    month=event["month"],
+                    name=event["name"]["title"],
+                    days=event["daysLeft"],
                 )
             await message.reply(response)
         except Exception as error:
@@ -61,13 +61,14 @@ def register_handlers(context) -> Router:
 
             events = calendar.all_events_with_countdown()
 
-            # TODO: texts.json
-            response = "📜 Все праздники Имперского календаря:\n\n"
+            response = TEXT("all_events/header")
             for event in events:
-                response += (
-                    f"{event['day']:02d} {event['month']} — "
-                    f"{event['name']['title']} "
-                    f"(через {event['daysLeft']} дн.)\n"
+                response += TEXT(
+                    "all_events/line",
+                    day=f"{event['day']:02d}",
+                    month=event["month"],
+                    name=event["name"]["title"],
+                    days=event["daysLeft"],
                 )
             await message.reply(response)
         except Exception as error:

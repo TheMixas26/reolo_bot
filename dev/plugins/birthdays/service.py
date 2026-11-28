@@ -27,7 +27,7 @@ async def send_daily_birthdays(context):
     try:
         text = await format_birthdays_list(context)
         await context.predlojka_bot.send_message(context.chat_mishas_den, text)
-        await context.predlojka_bot.send_message(context.admin_id, TEXT("success/channel_notify"))
+        await context.predlojka_bot.send_message(context.config.backup_chat, TEXT("success/channel_notify")) # пусть не в лс мне долбит, а в backup chat, в идеале все служебные собщения туда перенести
         log_event(
             "birthday_daily_sent",
             bot="predlojka",

@@ -1,0 +1,8 @@
+[predlojka_user]
+add_birthday - Добавить свой день рождения
+personal_notifications - Вкл или выкл личные уведомления о днях рождения
+
+[predlojka_admin]
+add_birthday_by_username - Добавить день рождения пользователю
+send_daily - Принудительно отправить общую ежедневку
+send_personal_daily - Принудительно отправить личные ежедневки

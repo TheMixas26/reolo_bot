@@ -9,6 +9,8 @@ from settings import RPG_BOT_NAME, RPG_BOT_USERNAME
 from aiogram import Router, types
 from aiogram.filters import Command
 from aiogram import F
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
 
 from .db import (
     get_inventory, add_card, get_all_cards,
@@ -44,6 +46,10 @@ from .service import (
 
 
 
+class CardEventStates(StatesGroup):
+    waiting_for_payload = State()
+
+
 def register_handlers(context):
     admin = context.admin_id
     rpg_bot = context.rpg_bot
@@ -59,7 +65,7 @@ def register_handlers(context):
         return message.from_user.id == admin
 
     async def send_pack_menu(chat_id: int, user_id: int, packs: list[dict]):
-        balance = int(get_balance(user_id))
+        balance = int(await get_balance(user_id))
         return await rpg_bot.send_message(chat_id, format_pack_menu(packs, balance), parse_mode="HTML", reply_markup=build_pack_keyboard(packs))
 
     async def show_lobby_invite(lobby) -> None:
@@ -76,7 +82,7 @@ def register_handlers(context):
         if selector_id is None:
             return
 
-        inventory = get_inventory(selector_id)
+        inventory = await get_inventory(selector_id)
         if lobby.mode == "duel":
             keyboard = build_duel_selection_keyboard(inventory)
         else:
@@ -128,7 +134,7 @@ def register_handlers(context):
             return build_team_action_keyboard()
         return build_team_target_keyboard(session.get_selectable_targets(session.current_turn_user_id))
 
-    @rpg_router.message(Command("cg_pack_cancel"))
+    @rpg_router.callback_query(F.data == "cg_pack_cancel")
     async def cancel_pack_selection(call):
         flow = get_pack_flow(call.message.chat.id, call.message.message_id)
         if flow is None:
@@ -145,7 +151,6 @@ def register_handlers(context):
 
     @rpg_router.callback_query(F.data.startswith("cg_pack:"))
     async def open_selected_pack(call: types.CallbackQuery):
-        # ! СИНХРОННАЯ ФУНКЦИЯ!!!!
         flow = get_pack_flow(call.message.chat.id, call.message.message_id)
         if flow is None:
             await call.answer("Это окно паков уже неактивно.", show_alert=False)
@@ -165,7 +170,7 @@ def register_handlers(context):
             await call.answer("Такого пака здесь нет.", show_alert=False)
             return
 
-        create_user_if_missing(
+        await create_user_if_missing(
             call.from_user.id,
             call.from_user.first_name,
             call.from_user.last_name
@@ -182,7 +187,7 @@ def register_handlers(context):
             await asyncio.sleep(0.45)
 
         try:
-            _, cards, balance_after = purchase_and_open_pack(call.from_user.id, pack_id)
+            _, cards, balance_after = await purchase_and_open_pack(call.from_user.id, pack_id)
         except ValueError as error:
             clear_pack_flow(call.message.chat.id, call.message.message_id)
             await rpg_bot.edit_message_text(str(error), chat_id=call.message.chat.id, message_id=call.message.message_id)
@@ -215,7 +220,7 @@ def register_handlers(context):
 
         clear_pack_flow(call.message.chat.id, call.message.message_id)
 
-    @rpg_router.callback_query(F.text == "cg_invite_accept")
+    @rpg_router.callback_query(F.data == "cg_invite_accept")
     async def accept_invite(call):
         lobby = get_lobby(call.message.chat.id, call.message.message_id)
         if lobby is None:
@@ -235,7 +240,7 @@ def register_handlers(context):
         )
         await show_lobby_selection(lobby)
 
-    @rpg_router.callback_query(F.text == "cg_invite_decline")
+    @rpg_router.callback_query(F.data == "cg_invite_decline")
     async def decline_invite(call):
         lobby = get_lobby(call.message.chat.id, call.message.message_id)
         if lobby is None:
@@ -259,7 +264,7 @@ def register_handlers(context):
             message_id=call.message.message_id,
         )
 
-    @rpg_router.callback_query(F.text == "cg_invite_cancel")
+    @rpg_router.callback_query(F.data == "cg_invite_cancel")
     async def cancel_invite(call):
         lobby = get_lobby(call.message.chat.id, call.message.message_id)
         if lobby is None:
@@ -283,11 +288,11 @@ def register_handlers(context):
             message_id=call.message.message_id,
         )
 
-    @rpg_router.callback_query(F.text == "cg_pick_wait")
+    @rpg_router.callback_query(F.data == "cg_pick_wait")
     async def wait_for_full_team(call):
         await rpg_bot.answer_callback_query(call.id, f"Сначала нужно выбрать ровно {TEAM_SIZE} карт.")
 
-    @rpg_router.callback_query(F.text == "cg_pick_reset")
+    @rpg_router.callback_query(F.data == "cg_pick_reset")
     async def reset_selection(call):
         lobby = get_lobby(call.message.chat.id, call.message.message_id)
         if lobby is None:
@@ -316,7 +321,7 @@ def register_handlers(context):
             return
 
         card_id = int(call.data.split(":", 1)[1])
-        card = _find_card_in_inventory(call.from_user.id, card_id)
+        card = await _find_card_in_inventory(call.from_user.id, card_id)
         if card is None:
             await rpg_bot.answer_callback_query(call.id, "Этой карты нет в вашем инвентаре.")
             return
@@ -354,7 +359,7 @@ def register_handlers(context):
 
         await show_lobby_selection(lobby)
 
-    @rpg_router.callback_query(F.text == "cg_pick_ready")
+    @rpg_router.callback_query(F.data == "cg_pick_ready")
     async def confirm_pick(call):
         lobby = get_lobby(call.message.chat.id, call.message.message_id)
         if lobby is None:
@@ -391,7 +396,7 @@ def register_handlers(context):
         _log_battle_started(session, call.message.chat.id)
         clear_lobby(call.message.chat.id, call.message.message_id)
 
-    @rpg_router.callback_query(F.text == "cg_battle_cancel")
+    @rpg_router.callback_query(F.data == "cg_battle_cancel")
     async def cancel_battle(call):
         session = get_session(call.from_user.id)
         if session is None:
@@ -481,7 +486,7 @@ def register_handlers(context):
     @rpg_router.message(Command("start"))
     async def start_command(message):
         log_command_usage("rpg", "start", message)
-        _ensure_user(message)
+        await _ensure_user(message)
         await rpg_bot.reply_to(message, "Добро пожаловать в карточную игру! Используйте /help, чтобы посмотреть команды.")
 
     @rpg_router.message(Command("help"))
@@ -515,8 +520,8 @@ def register_handlers(context):
     @rpg_router.message(Command("roll", "packs"))
     async def roll_command(message):
         log_command_usage("rpg", "roll" if message.text.startswith("/roll") else "packs", message)
-        _ensure_user(message)
-        packs = get_all_packs(active_only=True)
+        await _ensure_user(message)
+        packs = await get_all_packs(active_only=True)
         if not packs:
             await rpg_bot.reply_to(message, "Паки пока не настроены.")
             return
@@ -527,21 +532,21 @@ def register_handlers(context):
     @rpg_router.message(Command("wallet"))
     async def wallet_command(message):
         log_command_usage("rpg", "wallet", message)
-        _ensure_user(message)
-        balance = int(get_balance(message.from_user.id))
+        await _ensure_user(message)
+        balance = int(await get_balance(message.from_user.id))
         await rpg_bot.send_message(message.chat.id, format_wallet(balance), parse_mode="HTML")
 
     @rpg_router.message(Command("events"))
     async def events_command(message):
         log_command_usage("rpg", "events", message)
-        events = get_card_events(status="active")
+        events = await get_card_events(status="active")
         await rpg_bot.send_message(message.chat.id, format_event_list(events), parse_mode="HTML")
 
     @rpg_router.message(Command("inv", "inventory"))
     async def inventory_command(message):
         log_command_usage("rpg", "inventory", message)
-        _ensure_user(message)
-        inventory = get_inventory(message.from_user.id)
+        await _ensure_user(message)
+        inventory = await get_inventory(message.from_user.id)
         if not inventory:
             await rpg_bot.reply_to(message, "Ваш инвентарь пуст. Откройте первый пак через /roll.")
             return
@@ -550,21 +555,21 @@ def register_handlers(context):
     @rpg_router.message(Command("cards"))
     async def cards_command(message):
         log_command_usage("rpg", "cards", message)
-        cards = get_all_cards()
+        cards = await get_all_cards()
         await rpg_bot.send_message(message.chat.id, format_card_catalog(cards), parse_mode="HTML")
 
     @rpg_router.message(Command("duel"))
     async def duel_command(message):
         log_command_usage("rpg", "duel", message)
-        _ensure_user(message)
+        await _ensure_user(message)
         opponent = _reply_target(message)
         if opponent is None:
             await rpg_bot.reply_to(message, "Для дуэли ответьте командой /duel на сообщение другого игрока.")
             return
 
-        create_user_if_missing(opponent.id, opponent.first_name, opponent.last_name)
-        challenger_inventory = get_inventory(message.from_user.id)
-        opponent_inventory = get_inventory(opponent.id)
+        await create_user_if_missing(opponent.id, opponent.first_name, opponent.last_name)
+        challenger_inventory = await get_inventory(message.from_user.id)
+        opponent_inventory = await get_inventory(opponent.id)
         if not challenger_inventory:
             await rpg_bot.reply_to(message, "У вас нет карт для дуэли. Откройте пак через /roll.")
             return
@@ -598,15 +603,15 @@ def register_handlers(context):
     @rpg_router.message(Command("team_battle"))
     async def team_battle_command(message):
         log_command_usage("rpg", "team_battle", message)
-        _ensure_user(message)
+        await _ensure_user(message)
         opponent = _reply_target(message)
         if opponent is None:
             await rpg_bot.reply_to(message, "Для командного боя ответьте командой /team_battle на сообщение другого игрока.")
             return
 
-        create_user_if_missing(opponent.id, opponent.first_name, opponent.last_name)
-        challenger_inventory = get_inventory(message.from_user.id)
-        opponent_inventory = get_inventory(opponent.id)
+        await create_user_if_missing(opponent.id, opponent.first_name, opponent.last_name)
+        challenger_inventory = await get_inventory(message.from_user.id)
+        opponent_inventory = await get_inventory(opponent.id)
         if count_total_inventory_cards(challenger_inventory) < TEAM_SIZE:
             await rpg_bot.reply_to(message, f"Для командного боя нужно минимум {TEAM_SIZE} карт в инвентаре.")
             return
@@ -642,17 +647,17 @@ def register_handlers(context):
         if not await _is_admin(message):
             return
         log_command_usage("rpg", "cg_events_admin", message)
-        await rpg_bot.reply_to(message, format_admin_event_list(get_card_events()), parse_mode="HTML")
+        await rpg_bot.reply_to(message, format_admin_event_list(await get_card_events()), parse_mode="HTML")
 
     @rpg_router.message(Command("cg_create_event"))
-    async def create_event_command(message):
+    async def create_event_command(message, state: FSMContext):
         if not await _is_admin(message):
             return
         log_command_usage("rpg", "cg_create_event", message)
 
         if " " not in message.text:
             await rpg_bot.reply_to(message, "Введите данные ивента в формате:\nНазвание | Награда | Описание")
-            rpg_bot.register_next_step_handler(message, create_event_from_step)
+            await state.set_state(CardEventStates.waiting_for_payload)
             return
 
         await _create_event_from_payload(message, message.text.split(" ", 1)[1])
@@ -676,15 +681,18 @@ def register_handlers(context):
 
         await update_battle_message(call.message.chat.id, call.message.message_id, session, text)
 
-    async def create_event_from_step(message):
+    @rpg_router.message(CardEventStates.waiting_for_payload)
+    async def create_event_from_step(message, state: FSMContext):
         if not await _is_admin(message):
+            await state.clear()
             return
+        await state.clear()
         await _create_event_from_payload(message, message.text)
 
     async def _create_event_from_payload(message, payload: str):
         try:
             title, reward, description = [part.strip() for part in payload.split("|", 2)]
-            event_id = create_card_event(title, int(reward), description)
+            event_id = await create_card_event(title, int(reward), description)
             await rpg_bot.reply_to(message, f"Карточный ивент создан: #{event_id} {title}")
             log_event(
                 "card_event_created",
@@ -705,7 +713,7 @@ def register_handlers(context):
         try:
             _, raw_event_id = message.text.split(" ", 1)
             event_id = int(raw_event_id.strip())
-            close_card_event(event_id)
+            await close_card_event(event_id)
             await rpg_bot.reply_to(message, "Ивент закрыт.")
             log_event("card_event_closed", bot="rpg", user_id=message.from_user.id, chat_id=message.chat.id, metadata={"event_id": event_id})
         except ValueError:
@@ -725,8 +733,8 @@ def register_handlers(context):
         try:
             _, raw_event_id = message.text.split(" ", 1)
             event_id = int(raw_event_id.strip())
-            create_user_if_missing(target.id, target.first_name, target.last_name)
-            granted, reward = reward_card_event_participant(event_id, target.id)
+            await create_user_if_missing(target.id, target.first_name, target.last_name)
+            granted, reward = await reward_card_event_participant(event_id, target.id)
             if granted:
                 await rpg_bot.reply_to(message, f"Игрок получил {reward} Имперских Батов за участие в ивенте #{event_id}.")
                 log_event(
@@ -741,12 +749,12 @@ def register_handlers(context):
         except ValueError as error:
             await rpg_bot.reply_to(message, f"Ошибка: {error}")
 
-    @rpg_router.message(Command("cg+packs_admin"))
+    @rpg_router.message(Command("cg_packs_admin"))
     async def packs_admin_command(message):
         if not await _is_admin(message):
             return
         log_command_usage("rpg", "cg_packs_admin", message)
-        await rpg_bot.reply_to(message, format_admin_pack_list(get_all_packs()))
+        await rpg_bot.reply_to(message, format_admin_pack_list(await get_all_packs()))
 
     @rpg_router.message(Command("cg_add_pack"))
     async def add_pack_command(message):
@@ -757,7 +765,7 @@ def register_handlers(context):
         try:
             _, payload = message.text.split(" ", 1)
             name, price, description = [part.strip() for part in payload.split("|", 2)]
-            upsert_pack(name, int(price), description, True)
+            await upsert_pack(name, int(price), description, True)
             await rpg_bot.reply_to(message, f"Пак «{name}» создан или обновлён.")
             log_event(
                 "pack_upserted",
@@ -780,7 +788,7 @@ def register_handlers(context):
             parts = [part.strip() for part in payload.split("|")]
             pack_id = int(parts[0])
             updates = _parse_update_fields(parts[1:])
-            update_pack(pack_id, **updates)
+            await update_pack(pack_id, **updates)
             await rpg_bot.reply_to(message, f"Пак #{pack_id} обновлён.")
             log_event(
                 "pack_updated",
@@ -802,10 +810,10 @@ def register_handlers(context):
             _, payload = message.text.split(" ", 1)
             parts = [part.strip() for part in payload.split("|", 9)]
             card_data = _parse_card_fields(parts)
-            if get_pack_by_name(card_data["category"]) is None:
+            if await get_pack_by_name(card_data["category"]) is None:
                 await rpg_bot.reply_to(message, "Сначала создайте пак для этой категории через /cg_add_pack.")
                 return
-            card_id = add_card(card_data)
+            card_id = await add_card(card_data)
             await rpg_bot.reply_to(message, f"Карта добавлена с id #{card_id}.")
             log_event(
                 "card_created",
@@ -832,10 +840,10 @@ def register_handlers(context):
             parts = [part.strip() for part in payload.split("|")]
             card_id = int(parts[0])
             updates = _parse_update_fields(parts[1:])
-            if "category" in updates and updates["category"] and get_pack_by_name(updates["category"]) is None:
+            if "category" in updates and updates["category"] and await get_pack_by_name(updates["category"]) is None:
                 await rpg_bot.reply_to(message, "Указанный пак не существует. Сначала создайте его через /cg_add_pack.")
                 return
-            update_card(card_id, updates)
+            await update_card(card_id, updates)
             await rpg_bot.reply_to(message, f"Карта #{card_id} обновлена.")
             log_event(
                 "card_updated",
@@ -854,10 +862,14 @@ def register_handlers(context):
     @predlojka_router.message(Command("battle"))
     async def redirect_to_rpg_bot(message):
         log_command_usage("predlojka", "battle", message)
-        context.predlojka_bot.reply_to(
+        await context.predlojka_bot.reply_to(
             message,
-            # TODO: перенести в texts.json
-            f"Притормози, дружище! Вся RPG система переехала в {RPG_BOT_NAME}. "
-            f"Не волнуйся, формально это всё ещё я, просто вынесенная часть проекта. "
-            f"Бегом в него!\n\n{RPG_BOT_USERNAME}"
+            TEXT(
+                "battle_moved",
+                rpg_bot_name=RPG_BOT_NAME,
+                rpg_bot_username=RPG_BOT_USERNAME,
+            ),
         )
+
+    context.include_router("rpg", rpg_router)
+    context.include_router("predlojka", predlojka_router)

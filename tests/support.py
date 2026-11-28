@@ -61,7 +61,9 @@ def iter_python_files() -> list[Path]:
     return sorted(
         path
         for path in DEV_ROOT.rglob("*.py")
-        if not any(part in ignored_parts or part.startswith(".") for part in path.parts)
+        # Шаблоны вроде config.example.py — не импортируемые модули.
+        if not path.name.endswith(".example.py")
+        and not any(part in ignored_parts or part.startswith(".") for part in path.parts)
     )
 
 
@@ -399,6 +401,10 @@ class FSInputFile:
     def __init__(self, path):
         self.path = path
 
+class BufferedInputFile:
+    def __init__(self, file: bytes, filename: str):
+        self.data = file
+        self.filename = filename
 
 class FakeResponse:
     def __init__(self, payload: dict | None = None, content: bytes = b"", status_code: int = 200):
@@ -553,6 +559,7 @@ def _install_external_stubs() -> list[str]:
     aiogram_types.InputMediaPhoto = InputMediaPhoto
     aiogram_types.InputMediaVideo = InputMediaVideo
     aiogram_types.FSInputFile = FSInputFile
+    aiogram_types.BufferedInputFile = BufferedInputFile
     aiogram_filters.BaseFilter = BaseFilter
     aiogram_filters.Command = Command
     aiogram_fsm_context.FSMContext = FSMContext

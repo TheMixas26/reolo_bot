@@ -37,5 +37,17 @@
 
         }
 
-    }
+    },
+
+    "me_info": {
+        "greeting": "Здравствуйте, {name}! Рада, что вы заинтересовались собой!)\n\n",
+        "balance": "\nВаш баланс: {balance}",
+        "no_balance": "\nВаш баланс пока недоступен."
+    },
+
+    "achievement_granted": "Успешно выдала Достижение '{code}' пользователю {user_id}!",
+
+    "achievement_revoked": "Достижение '{code}' конфисковано у пользователя {user_id}!)))",
+
+    "achievement_conditions_updated": "Обновила условия достижения '{code}' на '{conditions}'."
 }

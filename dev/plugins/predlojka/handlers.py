@@ -8,6 +8,7 @@ from pathlib import Path
 import random
 
 from aiogram import F, Router, types
+from aiogram.types import Message
 from aiogram.filters import Command
 from varibles import TEXT
 
@@ -129,6 +130,9 @@ async def publish_post(
         parse_mode: str | None = None,
     ):
         message_ids: list[int | str] = []
+        # Публикация может вызываться как с int (id канала), так и с PostTarget.
+        # Приводим цель к id один раз, иначе медиа-ветки падают на int.destination_id.
+        destination_id = target if isinstance(target, int) else target.destination_id
         effective_text, effective_parse_mode = predlojka_service._resolve_rendered_text(post, rendered_text, parse_mode)
 
         if post.is_album:
@@ -136,52 +140,52 @@ async def publish_post(
             if not media:
                 response = await _bot_call(
                     "send_message",
-                    (target if isinstance(target, int) else target.destination_id),
+                    destination_id,
                     effective_text,
                     disable_notification=disable_notification,
                     parse_mode=effective_parse_mode,
                 )
-                return PublishResult(target_id=(target if isinstance(target, int) else target.destination_id), message_ids=[response.message_id], raw_response=response)
-            response = await _bot_call("send_media_group", (target if isinstance(target, int) else target.destination_id), media)
+                return PublishResult(target_id=destination_id, message_ids=[response.message_id], raw_response=response)
+            response = await _bot_call("send_media_group", destination_id, media)
             message_ids.extend(item.message_id for item in response)
-            return PublishResult(target_id=(target if isinstance(target, int) else target.destination_id), message_ids=message_ids, raw_response=response)
+            return PublishResult(target_id=destination_id, message_ids=message_ids, raw_response=response)
 
         if not post.attachments:
             response = await _bot_call(
                 "send_message",
-                (target if isinstance(target, int) else target.destination_id),
+                destination_id,
                 effective_text,
                 disable_notification=disable_notification,
                 parse_mode=effective_parse_mode,
             )
-            return PublishResult(target_id=(target if isinstance(target, int) else target.destination_id), message_ids=[response.message_id], raw_response=response)
+            return PublishResult(target_id=destination_id, message_ids=[response.message_id], raw_response=response)
 
         attachment = post.attachments[0]
         file_id = predlojka_service._resolve_telegram_reference(attachment)
         if not file_id:
             response = await _bot_call(
                 "send_message",
-                target.destination_id,
+                destination_id,
                 effective_text,
                 disable_notification=disable_notification,
                 parse_mode=effective_parse_mode,
             )
-            return PublishResult((target if isinstance(target, int) else target.destination_id), message_ids=[response.message_id], raw_response=response)
+            return PublishResult(target_id=destination_id, message_ids=[response.message_id], raw_response=response)
 
         if attachment.media_type == MediaType.STICKER:
-            sticker_message = await _bot_call("send_sticker", target.destination_id, file_id, disable_notification=disable_notification)
+            sticker_message = await _bot_call("send_sticker", destination_id, file_id, disable_notification=disable_notification)
             message_ids.append(sticker_message.message_id)
             if effective_text:
                 text_message = await _bot_call(
                     "send_message",
-                    target.destination_id,
+                    destination_id,
                     effective_text,
                     disable_notification=disable_notification,
                     parse_mode=effective_parse_mode,
                 )
                 message_ids.append(text_message.message_id)
-                return PublishResult(target_id=target.destination_id, message_ids=message_ids, raw_response=[sticker_message, text_message])
-            return PublishResult(target_id=target.destination_id, message_ids=message_ids, raw_response=sticker_message)
+                return PublishResult(target_id=destination_id, message_ids=message_ids, raw_response=[sticker_message, text_message])
+            return PublishResult(target_id=destination_id, message_ids=message_ids, raw_response=sticker_message)
 
         sender_map = {
             MediaType.PHOTO: predlojka_bot.send_photo,
@@ -195,13 +199,13 @@ async def publish_post(
             raise ValueError(f"Неподдерживаемый тип публикации в Telegram: {attachment.media_type.value}")
 
         response = await _maybe_await(sender(
-            target.destination_id,
+            destination_id,
             file_id,
             caption=effective_text or None,
             disable_notification=disable_notification,
             parse_mode=effective_parse_mode,
         ))
-        return PublishResult(target_id=target.destination_id, message_ids=[response.message_id], raw_response=response)
+        return PublishResult(target_id=destination_id, message_ids=[response.message_id], raw_response=response)
 
 
 
@@ -613,10 +617,14 @@ async def _send_external_admin_preview(post: Post) -> None:
     }
 
 
-async def _notify_publish_warnings(errors: dict) -> None:
+async def _notify_publish_warnings(errors: dict | Exception | str) -> None:
     if not errors:
         return
-    warning_text = "Часть площадок не приняла публикацию:\n" + "\n".join(f"- {error}" for error in errors.values())
+    if isinstance(errors, dict):
+        details = "\n".join(f"- {error}" for error in errors.values())
+    else:
+        details = f"- {errors}"
+    warning_text = "Часть площадок не приняла публикацию:\n" + details
     await _bot_call("send_message", admin, warning_text)
 
 
@@ -638,6 +646,9 @@ async def _publish_payload(payload: dict) -> None:
             )
         except Exception as e:
             await _notify_publish_warnings(e)
+            # Не выдаём публикацию за успешную: вызывающий код должен
+            # показать ошибку и сохранить пост в очереди.
+            raise
         return
 
     if content_type == "text":
@@ -663,7 +674,7 @@ async def _publish_payload(payload: dict) -> None:
     if content_type == "voice":
         await _bot_call("send_voice", channel, file_id, caption=publish_text, disable_notification=True, parse_mode=parse_mode)
         return
-    raise ValueError(f"Неподдерживаемый тип публикации: {content_type}") # TODO: texts.json
+    raise ValueError(TEXT("err/unsupported_content_type", content_type=content_type))
 
 
 def _serialize_album_media(items: list, publish_caption: str) -> list[dict]:
@@ -685,22 +696,22 @@ def _deserialize_album_media(media_items: list[dict]) -> list:
         elif item["content_type"] == "video":
             media.append(types.InputMediaVideo(media=item["file_id"], caption=item.get("caption")))
         else:
-            raise ValueError(f"Неподдерживаемый элемент альбома: {item['content_type']}") # TODO: texts.json
+            raise ValueError(TEXT("err/unsupported_album_item", content_type=item['content_type']))
     return media
 
 
 async def _publish_album_payload(payload: dict) -> None:
     post_data = payload.get("post_data")
     if post_data:
-        outcome = await publish_post(
+        # publish_post сам бросает исключение при ошибке; PublishResult
+        # не содержит накопителя ошибок.
+        await publish_post(
             target=channel,
             post=_deserialize_post(post_data),
             rendered_text=payload.get("publish_text", ""),
             disable_notification=True,
             parse_mode=payload.get("parse_mode"),
         )
-        if outcome.has_errors:
-            await _notify_publish_warnings(outcome.errors)
         return
     media = _deserialize_album_media(payload["media"])
     sent = await safe_send_media_group(channel, media)
@@ -784,7 +795,7 @@ async def _request_schedule_datetime(admin_user_id: int, pending_payload: dict, 
 
 
 async def _save_single_payload_as_draft(payload: dict, moderation_message_id: int, admin_user_id: int, chat_id: int) -> None:
-    record_id = create_scheduled_post(
+    record_id = await create_scheduled_post(
         payload=dict(payload),
         content_type=payload["content_type"],
         publish_at=None,
@@ -810,7 +821,7 @@ async def _save_single_payload_as_draft(payload: dict, moderation_message_id: in
 
 
 async def _save_album_payload_as_draft(queue_payload: dict, storage_payload: dict, moderation_message_id: int, admin_user_id: int, chat_id: int) -> None:
-    record_id = create_scheduled_post(
+    record_id = await create_scheduled_post(
         payload=dict(storage_payload),
         content_type="album",
         publish_at=None,
@@ -870,7 +881,7 @@ async def handle_schedule_datetime_input(message):
         return
 
     try:
-        record_id = create_scheduled_post(
+        record_id = await create_scheduled_post(
             payload=pending["storage_payload"],
             content_type=pending["content_type"],
             publish_at=publish_at,
@@ -918,11 +929,10 @@ async def _request_question_answer(call, payload: dict) -> None:
     await _bot_call(
         "send_message",
         admin,
-        # TODO: Убрать этот диалог в texts.json
-        "Отлично! Я рада, что ты заинтересовался) Напиши ответ текстиком, а я передам в канал! (^-^)\n\nЕсли всё же передумал, напиши /cancel_question_answer",
+        TEXT("question_answer/prompt"),
         reply_to_message_id=call.message.message_id,
     )
-    await _bot_call("answer_callback_query", call.id, "Жду текст ответа.")
+    await _bot_call("answer_callback_query", call.id, TEXT("question_answer/waiting"))
     log_event(
         "question_answer_requested",
         bot="predlojka",
@@ -1118,7 +1128,7 @@ async def _submit_single_message(message) -> None:
         return
 
     publish_text = _compose_publish_text(content, user_name)
-    add_to_post_counter(message.from_user.id)
+    await add_to_post_counter(message.from_user.id)
     await _acknowledge_submission(message, content, user_name)
     await _send_admin_preview(message, content, publish_text)
 
@@ -1132,7 +1142,7 @@ async def _submit_single_message(message) -> None:
 
 
 async def accepter(message):
-    ensure_user_exists(message.from_user)
+    await ensure_user_exists(message.from_user)
 
     # If admin started a broadcast and is now sending the broadcast text,
     # avoid intercepting that message here so admin_utils can handle it.
@@ -1187,7 +1197,7 @@ async def process_media_group_for_moderation(media_group_id: str) -> None:
             logger.error("Медиагруппа отклонена: нет поддерживаемых медиафайлов")
             return
 
-        add_to_post_counter(user.id)
+        await add_to_post_counter(user.id)
         await _acknowledge_submission(items[0], content, user_name)
 
         sent_preview = await safe_send_media_group(admin, media)
@@ -1435,12 +1445,13 @@ async def publish_due_scheduled_posts() -> None:
 
     await run_job()
 
-async def show_scheduled_posts(message):
+async def show_scheduled_posts(message: Message):
     if message.from_user.id != admin:
+        await message.answer(TEXT("not_an_admin"))
         return
 
     log_command_usage("predlojka", "scheduled_posts", message)
-    rows = list_scheduled_posts(limit=30)
+    rows = await list_scheduled_posts(limit=30)
 
     if not rows:
         await _maybe_await(message.reply("В `scheduled_posts` пока пусто: ни черновиков, ни отложек нет.", parse_mode="Markdown"))
@@ -1460,8 +1471,8 @@ async def show_scheduled_posts(message):
     await _maybe_await(message.reply("\n".join(lines), parse_mode="Markdown"))
 
 async def _submit_external_post_async(post: Post, *, acknowledge_callback=None) -> None:
-    storage_user_id = ensure_post_author_exists(post)
-    add_to_post_counter(storage_user_id)
+    storage_user_id = await ensure_post_author_exists(post)
+    await add_to_post_counter(storage_user_id)
 
     if acknowledge_callback is not None:
         acknowledge_callback(post)
@@ -1492,7 +1503,7 @@ def submit_external_post(post: Post, *, acknowledge_callback=None) -> None:
 
 
 async def media_group_handler(message):
-    ensure_user_exists(message.from_user)
+    await ensure_user_exists(message.from_user)
 
     media_group_id = getattr(message, "media_group_id", None)
     if not media_group_id:
