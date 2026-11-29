@@ -1,5 +1,5 @@
 data.py
-config.py
+config.toml
 /__pycache__
 *.pyc
 database/db.json
