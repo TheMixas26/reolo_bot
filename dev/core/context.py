@@ -63,10 +63,20 @@ class AppContext:
         self.dp: Dispatcher | None = None
 
     def token_for(self, bot_name: str) -> str:
-        token_attr = f"{bot_name.upper()}_TOKEN"
-        token = getattr(self.config, token_attr, None)
+
+        tokens = {
+            "predlojka": self.config.tokens.predlojka,
+            "rpg": self.config.tokens.rpg,
+            "bank": self.config.tokens.bank,
+        }
+
+        token = tokens.get(bot_name)
+
         if not token:
-            raise RuntimeError(f"Не задан {token_attr} в config.py")
+            raise RuntimeError(
+                f"Не найден токен для бота '{bot_name}'"
+            )
+
         return token
 
     def ensure_bot(

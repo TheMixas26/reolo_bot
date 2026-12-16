@@ -102,7 +102,7 @@ def _configure_runtime(context) -> None:
     channel = context.config.channel
     channel_red = context.config.channel_red
     chat_mishas_den = context.config.chat_mishas_den
-    backup_chat = context.config.backup_chat
+    backup_chat = context.config.ids.backup_chat
     HIBERNATION = False
     predlojka_service.configure(context)
 

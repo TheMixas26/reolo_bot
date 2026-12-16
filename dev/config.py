@@ -146,6 +146,16 @@ def get_bool(data: dict, key: str, section: str) -> bool:
 
     return value
 
+def get_optional_string(data: dict, key: str, section: str) -> str:
+    value = data.get(key, "")
+
+    if not isinstance(value, str):
+        raise ConfigError(
+            f"Параметр '{key}' в [{section}] должен быть строкой"
+        )
+
+    return value
+
 
 # ============================================================
 # Configuration loader
@@ -156,7 +166,7 @@ def load_config(
 ) -> Config:
 
     if path is None:
-        path = Path(__file__).resolve().parent / "dev" / "config.toml"
+        path = Path(__file__).resolve().parent / "config.toml"
 
     path = Path(path)
 
@@ -310,29 +320,6 @@ def load_config(
         ai=ai_config,
         vk=vk_config
     )
-
-
-# ============================================================
-# Global configuration instance
-# ============================================================
-
-try:
-    config = load_config()
-
-except ConfigError as error:
-    raise SystemExit(f"\n[CONFIG ERROR]\n{error}")
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

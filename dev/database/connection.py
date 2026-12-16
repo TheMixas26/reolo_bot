@@ -24,6 +24,12 @@ def database_url() -> str:
         cfg = None
 
     if cfg is not None:
+        db = getattr(cfg, "database", None)
+        if db is not None:
+            return (
+                f"postgresql://{db.user}:{db.password}@"
+                f"{db.host}:{db.port}/{db.name}"
+            )
         url = getattr(cfg, "DATABASE_URL", None) or getattr(cfg, "POSTGRES_DSN", None)
         if url:
             return url

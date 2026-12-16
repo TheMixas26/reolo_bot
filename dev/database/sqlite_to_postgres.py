@@ -167,6 +167,12 @@ def resolve_postgres_dsn(explicit: str | None) -> str:
         return env_value
 
     if project_config is not None:
+        db = getattr(project_config, "database", None)
+        if db is not None:
+            return (
+                f"postgresql://{db.user}:{db.password}@"
+                f"{db.host}:{db.port}/{db.name}"
+            )
         for name in ("DATABASE_URL", "POSTGRES_DSN"):
             value = getattr(project_config, name, None)
             if value:

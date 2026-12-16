@@ -18,7 +18,7 @@ async def backupDB(context):
         caption: str,
     ) -> None:
         await context.predlojka_bot.send_document(
-            context.config.backup_chat,
+            context.config.ids.backup_chat,
             FSInputFile(path, filename=visible_name),
             caption=caption,
             disable_notification=True,
@@ -38,7 +38,7 @@ async def backupDB(context):
             "-Fc",
             "-f",
             str(db_backup_path),
-            context.config.DATABASE_URL,
+            context.config.database.dsn,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )

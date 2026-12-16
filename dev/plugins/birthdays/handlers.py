@@ -55,7 +55,7 @@ def register_handlers(context) -> Router:
                 return
             username = parts[1].lstrip("@")
             date_str = parts[2]
-            chat_id = context.config.chat_mishas_den
+            chat_id = context.config.ids.chat_mishas_den
             ok, name = await add_birthday_by_username(context, username, date_str, chat_id)
             if ok:
                 await message.reply(TEXT("success/add_bday_by_us", name=name))

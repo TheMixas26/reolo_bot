@@ -1,5 +1,8 @@
 data.py
 config.toml
+dev/config.toml
+dev/config.backup_*.toml
+dev/config.toml.tmp
 /__pycache__
 *.pyc
 database/db.json

@@ -41,9 +41,9 @@ def configure(context) -> None:
     global predlojka_bot, channel, channel_red, chat_mishas_den, BLOCKED_SUBMISSION_CHATS
 
     predlojka_bot = context.predlojka_bot
-    channel = context.config.channel
-    channel_red = context.config.channel_red
-    chat_mishas_den = context.config.chat_mishas_den
+    channel = context.config.ids.channel
+    channel_red = context.config.ids.channel_red
+    chat_mishas_den = context.config.ids.chat_mishas_den
     BLOCKED_SUBMISSION_CHATS = {channel, channel_red, chat_mishas_den}
 
 
