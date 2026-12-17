@@ -136,7 +136,12 @@ class AppContext:
                     )
                     await runtime.dispatcher.start_polling(
                         runtime.bot,
-                        allowed_updates=["message", "callback_query", "edited_message"],
+                        allowed_updates=[
+                            "message",
+                            "callback_query",
+                            "edited_message",
+                            "chat_member",
+                        ],
                     )
                     return
                 except asyncio.CancelledError:

@@ -1,6 +1,13 @@
-from aiogram import Router
+from html import escape
+
+from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.types import FSInputFile, Message
+
+try:
+    from aiogram.types import ChatMemberUpdated
+except ImportError:
+    ChatMemberUpdated = object
 
 from varibles import TEXT
 from settings import PROJECT_NAME, render_text_template
@@ -10,9 +17,63 @@ from database.sqlite_db import user_exists, create_user_if_missing
 from .service import get_changelog
 
 
+def get_member_departure_reason(event: ChatMemberUpdated) -> str | None:
+    """Return a Telegram-supported reason for a user departure, if this is one."""
+    old_status = event.old_chat_member.status
+    new_status = event.new_chat_member.status
+
+    if old_status == new_status:
+        return None
+    if new_status == "left":
+        return "left"
+    if new_status == "kicked":
+        return "kicked"
+    if new_status == "banned":
+        return "banned"
+    return None
+
+
+def format_farewell_name(event: ChatMemberUpdated) -> str:
+    user = event.new_chat_member.user
+    name = " ".join(part for part in (user.first_name, user.last_name) if part)
+    if not name:
+        name = f"@{user.username}" if user.username else "Участник"
+    return escape(name)
+
+
 def register_handlers(context) -> Router:
     router = Router(name="core-plugin")
     logger = context.logger
+
+    chat_member_decorator = getattr(router, "chat_member", None)
+    if chat_member_decorator is not None:
+        @chat_member_decorator(F.chat.id == context.channel)
+        async def farewell_on_departure(event: ChatMemberUpdated):
+            reason = get_member_departure_reason(event)
+            if reason is None:
+                return
+
+            name = format_farewell_name(event)
+            log_event(
+                "member_departure",
+                bot="predlojka",
+                user_id=event.new_chat_member.user.id,
+                chat_id=event.chat.id,
+                metadata={
+                    "reason": reason,
+                    "old_status": event.old_chat_member.status,
+                    "new_status": event.new_chat_member.status,
+                },
+            )
+
+            try:
+                await event.bot.send_message(
+                    event.chat.id,
+                    TEXT("farewell_message", name=name),
+                    parse_mode="HTML",
+                )
+            except Exception as error:
+                logger.error("Не удалось отправить прощальное сообщение: %s", error)
 
     @router.message(Command("start"))
     async def start(message: Message):

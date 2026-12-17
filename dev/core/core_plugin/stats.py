@@ -91,6 +91,7 @@ def summarize_events() -> dict:
     reward_stats = {"grants": 0, "total": 0}
     birthday_stats = Counter()
     ai_stats = Counter()
+    departure_stats = Counter()
 
     for event in events:
         bot_name = str(event.get("bot") or "unknown")
@@ -140,6 +141,9 @@ def summarize_events() -> dict:
         if event_type.startswith("ai_"):
             ai_stats[event_type] += 1
 
+        if event_type == "member_departure":
+            departure_stats[str(metadata.get("reason") or "unknown")] += 1
+
     return {
         "generated_at": _utcnow_iso(),
         "total_events": len(events),
@@ -157,6 +161,7 @@ def summarize_events() -> dict:
         "rewards": reward_stats,
         "birthdays": dict(birthday_stats),
         "ai": dict(ai_stats),
+        "departures": dict(departure_stats),
     }
 
 
@@ -236,6 +241,11 @@ def build_summary_text(summary: dict) -> str:
         lines.append("AI:")
         for event_type, count in sorted(summary["ai"].items()):
             lines.append(f"- {event_type}: {count}")
+        lines.append("")
+
+    departures = summary.get("departures")
+    if departures:
+        lines.extend(_top_lines(departures, "Причины выхода пользователей"))
 
     return "\n".join(lines).strip() + "\n"
 
