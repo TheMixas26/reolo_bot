@@ -2,7 +2,7 @@ from core.core_plugin.stats import log_event
 from .db import (
     upsert_birthday,
     get_all_birthdays as fetch_all_birthdays,
-    update_birthday_name,
+    update_birthday_profile,
     get_birthday, set_personal_notify
 )
 from datetime import datetime
@@ -16,8 +16,29 @@ def _build_personal_congratulation(name: str) -> str:
     return TEXT("personal_bday").format(name=name)
 
 
-def _build_public_congratulation(name: str) -> str:
-    return TEXT("channel_bday").format(name=name)
+def _birthday_contact(birthday: dict) -> str:
+    username = str(birthday.get("username") or "").strip().lstrip("@")
+    if username:
+        return f"@{username}"
+    return f"tg://user?id={birthday['user_id']}"
+
+
+def _build_public_congratulation(birthday: dict) -> str:
+    name = birthday.get("name") or "Именинник"
+    contact = _birthday_contact(birthday)
+    return TEXT("channel_bday").format(name=name, contact=contact)
+
+
+def _build_personal_birthday_alert(birthdays: list[dict]) -> str:
+    if not birthdays:
+        return ""
+    contacts = ", ".join(
+        f"{birthday.get('name') or 'Именинник'} ({_birthday_contact(birthday)})"
+        for birthday in birthdays
+    )
+    if len(birthdays) == 1:
+        return TEXT("personal_birthday_alert").format(contacts=contacts)
+    return TEXT("personal_birthdays_alert").format(contacts=contacts)
 
 
 
@@ -44,6 +65,11 @@ async def send_personal_birthday_notifications(context) -> None:
     """
     logger = context.logger_factory("birthdays", persona="Никитос")
     bdays = await get_all_birthdays()
+    today_birthdays = [
+        b for b in bdays
+        if days_until_birthday(b.get("day"), b.get("month")) == 0
+    ]
+    today_alert = _build_personal_birthday_alert(today_birthdays)
     sent_count = 0
     for b in bdays:
         if not b.get("personal_notify"):
@@ -63,6 +89,8 @@ async def send_personal_birthday_notifications(context) -> None:
             continue  # в теории, пропуск некоректных дат. В теории.   # И на практике похоже тоже всё хорошо
         try:
             fin_text = f"{first_text}\n\n{subscribers_list}"
+            if today_alert:
+                fin_text = f"{fin_text}\n\n{today_alert}"
             await context.predlojka_bot.send_message(user_id, fin_text)
             sent_count += 1
         except Exception as e:
@@ -77,7 +105,7 @@ async def send_personal_birthday_notifications(context) -> None:
 
 
 
-async def add_birthday(context, user_id, name, date_str) -> bool:
+async def add_birthday(context, user_id, name, date_str, username: str | None = None) -> bool:
     """
     Добавляет или обновляет день рождения пользователя.
     date_str — строка в формате 'ДД.ММ' или 'ДД.ММ.ГГГГ'
@@ -91,7 +119,14 @@ async def add_birthday(context, user_id, name, date_str) -> bool:
         else:
             bday = datetime.strptime(date_str, "%d.%m.%Y")
             year = bday.year
-        await upsert_birthday(user_id=user_id, name=name, day=bday.day, month=bday.month, year=year)
+        await upsert_birthday(
+            user_id=user_id,
+            name=name,
+            day=bday.day,
+            month=bday.month,
+            year=year,
+            username=username,
+        )
         return True
     except Exception as e:
         logger.say(f"Ошибка при добавлении дня рождения: {e}", "error")
@@ -167,8 +202,9 @@ async def refresh_user_names(context, chat_id: int) -> None:
             first_name = chat_member.user.first_name or ""
             last_name = chat_member.user.last_name or ""
             name = f"{first_name} {last_name}".strip()
-            if user.get("name") != name:
-                await update_birthday_name(user_id, name)
+            username = getattr(chat_member.user, "username", None)
+            if user.get("name") != name or user.get("username") != username:
+                await update_birthday_profile(user_id, name, username)
         except Exception as e:
             logger.say(f"Не удалось обновить имя для user_id={user_id}: {e}", "error")
 
@@ -186,7 +222,8 @@ async def format_birthdays_list(context, who_asking_flag='channel') -> str:
     for b in bdays:
         days_left = days_until_birthday(b["day"], b["month"])
         if days_left == 0:
-            result.append((0, f'> {b["name"]}: сегодня день рождения! 🎉'))
+            contact = _birthday_contact(b)
+            result.append((0, f'> {b["name"]} ({contact}): сегодня день рождения! Напишите имениннику добрые слова! 🎉'))
         else:
             result.append((days_left, f'> {b["name"]}: {days_left} {plural_days(days_left)}'))
 
@@ -217,7 +254,7 @@ async def send_birthday_congratulation(context) -> None:
         days_left = days_until_birthday(day, month)
         if days_left == 0:
             congratulation_text_dm = _build_personal_congratulation(name)
-            congratulation_text_ch = _build_public_congratulation(name)
+            congratulation_text_ch = _build_public_congratulation(b)
 
             try:
                 await context.predlojka_bot.send_message(user_id, congratulation_text_dm)

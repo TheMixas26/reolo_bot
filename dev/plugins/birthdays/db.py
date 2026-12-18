@@ -31,6 +31,15 @@ async def update_birthday_name(user_id: int, name: str) -> None:
     await execute("UPDATE birthdays SET name = $1 WHERE user_id = $2", name, user_id)
 
 
+async def update_birthday_profile(user_id: int, name: str, username: str | None) -> None:
+    await execute(
+        "UPDATE birthdays SET name = $1, username = $2 WHERE user_id = $3",
+        name,
+        username,
+        user_id,
+    )
+
+
 async def get_birthday(user_id: int) -> dict | None:
     row = await fetchrow(
         "SELECT user_id, name, username, day, month, year, personal_notify FROM birthdays WHERE user_id = $1",

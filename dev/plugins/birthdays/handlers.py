@@ -36,7 +36,8 @@ def register_handlers(context) -> Router:
                 target = message.reply_to_message.from_user
                 date_str = parts[1]
                 name = f"{target.first_name or ''} {target.last_name or ''}".strip()
-                ok = await add_birthday(context, target.id, name, date_str)
+                username = getattr(target, "username", None)
+                ok = await add_birthday(context, target.id, name, date_str, username=username)
                 if ok:
                     await message.reply(TEXT("success", "add_bday_by_us", name=name))
                     log_event(
@@ -82,7 +83,8 @@ def register_handlers(context) -> Router:
             date_str = parts[1]
             user_id = message.from_user.id
             name = f"{message.from_user.first_name or ''} {message.from_user.last_name or ''}".strip()
-            ok = await add_birthday(context, user_id, name, date_str)
+            username = getattr(message.from_user, "username", None)
+            ok = await add_birthday(context, user_id, name, date_str, username=username)
             if ok:
                 await message.reply(TEXT("success", "add_bday"))
                 log_event("birthday_added_user", bot="predlojka", user_id=user_id, chat_id=message.chat.id)

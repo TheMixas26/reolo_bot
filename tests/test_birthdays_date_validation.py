@@ -84,3 +84,70 @@ def test_add_birthday_invalid_string(monkeypatch):
 
         assert result is False
         assert len(called) == 0
+
+
+def test_birthday_contact_prefers_username():
+    with isolated_project_imports():
+        service = __import__("plugins.birthdays.service", fromlist=["birthday_contact"])
+
+        assert service._birthday_contact({
+            "user_id": 123,
+            "username": "@test_user",
+        }) == "@test_user"
+
+
+def test_birthday_contact_falls_back_to_user_link():
+    with isolated_project_imports():
+        service = __import__("plugins.birthdays.service", fromlist=["birthday_contact"])
+
+        assert service._birthday_contact({
+            "user_id": 123,
+            "username": None,
+        }) == "tg://user?id=123"
+
+
+def test_daily_birthday_list_contains_contact_and_write_request(monkeypatch):
+    with isolated_project_imports():
+        service = __import__("plugins.birthdays.service", fromlist=["format_birthdays_list"])
+
+        async def fake_refresh(context, chat_id):
+            return None
+
+        async def fake_get_all():
+            return [{
+                "user_id": 123,
+                "name": "Test User",
+                "username": "test_user",
+                "day": 1,
+                "month": 2,
+            }]
+
+        monkeypatch.setattr(service, "refresh_user_names", fake_refresh)
+        monkeypatch.setattr(service, "fetch_all_birthdays", fake_get_all)
+        monkeypatch.setattr(service, "days_until_birthday", lambda day, month: 0)
+        monkeypatch.setattr(service, "randint", lambda start, end: 2)
+
+        context = types.SimpleNamespace(chat_mishas_den=-100123)
+        text = asyncio.run(service.format_birthdays_list(context))
+
+        assert "@test_user" in text
+        assert "Напишите имениннику добрые слова" in text
+
+
+def test_personal_birthday_alert_uses_username(monkeypatch):
+    with isolated_project_imports():
+        service = __import__("plugins.birthdays.service", fromlist=["personal_birthday_alert"])
+        monkeypatch.setattr(
+            service,
+            "TEXT",
+            lambda *keys, **kwargs: "Сегодня день рождения у {contacts}! Поздравьте именинника!",
+        )
+
+        text = service._build_personal_birthday_alert([{
+            "user_id": 123,
+            "name": "Test User",
+            "username": "test_user",
+        }])
+
+        assert "@test_user" in text
+        assert "Поздравьте именинника" in text
