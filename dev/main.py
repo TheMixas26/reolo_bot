@@ -11,16 +11,14 @@ import argparse
 import config as cfg
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from core.context import AppContext
+from core.context import AppContext, TEXT
 from core.core_plugin import CorePlugin
+from core.core_plugin.dialogue_loader import load_texts
 from core.core_plugin.stats import log_event
 
 from plugins import *
 
 from plugins.ai import AIService
-
-from varibles.dialogue_loader import load_texts
-from varibles import TEXT
 
 # from plugins.vk import VKPlugin
 
@@ -152,7 +150,7 @@ async def run(skip_tests: bool = False, notify_admin: bool = False) -> None:
     if args.all_texts:
         kochegar.say("Хочу увидеть пьесу целиком!")
         logger.info("📋 Создание all_texts.json...")
-        from varibles.dialogue_loader import see_drama_script
+        from core.core_plugin.dialogue_loader import see_drama_script
         see_drama_script()
 
     try:

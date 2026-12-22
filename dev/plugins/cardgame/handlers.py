@@ -1,5 +1,5 @@
 from __future__ import annotations
-from varibles import TEXT
+from core.context import TEXT
 import asyncio
 from core.core_plugin.stats import log_event, log_command_usage
 from database.sqlite_db import create_user_if_missing

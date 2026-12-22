@@ -2,7 +2,7 @@ from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import Message
 
-from varibles import TEXT
+from core.context import TEXT
 from core.core_plugin.stats import log_command_usage, log_event
 from .db import get_all_achievements, add_achievement, grant_achievement, revoke_achievement, get_user_achievements, update_achievement
 from plugins.bank.db import get_balance

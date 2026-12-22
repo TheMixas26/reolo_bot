@@ -2,7 +2,7 @@ from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import Message
 
-from varibles import TEXT
+from core.context import TEXT
 import os
 from pathlib import Path 
 

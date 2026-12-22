@@ -7,7 +7,7 @@ from .db import (
 )
 from datetime import datetime
 from random import randint
-from varibles import TEXT
+from core.context import TEXT
 
 
 BIRTHDAY_TABLE = "birthdays"

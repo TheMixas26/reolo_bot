@@ -10,7 +10,7 @@ import random
 from aiogram import F, Router, types
 from aiogram.types import Message
 from aiogram.filters import Command
-from varibles import TEXT
+from core.context import TEXT
 
 from core.core_plugin.stats import log_event, log_command_usage
 from core.tasks import create_background_task

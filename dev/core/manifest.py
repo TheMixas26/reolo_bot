@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from varibles import TEXT
+from core.context import TEXT
 
 @dataclass(frozen=True)
 class PluginManifest:

@@ -3,7 +3,7 @@ from pathlib import Path
 
 DIALOGS = {}
 
-DEV_DIR = Path(__file__).resolve().parents[1]
+DEV_DIR = Path(__file__).resolve().parents[2]
 CORE_TEXTS = DEV_DIR / "core" / "core_plugin" / "texts.json"
 PLUGINS_DIR = DEV_DIR / "plugins"
 
@@ -85,7 +85,7 @@ def TEXT(*keys, **kwargs):
             data = random.choice(data)
 
         if isinstance(data, str) and kwargs:
-            data = data.format(**kwargs)ё
+            data = data.format(**kwargs)
 
         return data
 

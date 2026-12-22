@@ -1,4 +1,4 @@
-from varibles import TEXT
+from core.context import TEXT
 
 async def check_imperial_events(context, calendar):
     """Функция чекает, нет ли там случайно праздников и пишет об этом в чате."""

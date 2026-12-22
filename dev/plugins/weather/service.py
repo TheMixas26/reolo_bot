@@ -5,7 +5,7 @@ from typing import Optional
 
 import aiohttp
 
-from varibles import TEXT
+from core.context import TEXT
 
 class WeatherAPIError(Exception):
     """Ошибка при получении или разборе погоды."""

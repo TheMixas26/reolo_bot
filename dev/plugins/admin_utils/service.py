@@ -1,6 +1,6 @@
 from settings import render_text_template
 from core.core_plugin.stats import log_command_usage, log_event
-from varibles import TEXT
+from core.context import TEXT
 from aiogram.types import BotCommand, BotCommandScopeChat
 from pathlib import Path
 

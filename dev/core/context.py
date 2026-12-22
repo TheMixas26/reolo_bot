@@ -9,6 +9,13 @@ from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 from apscheduler.schedulers.background import BackgroundScheduler
 
+
+def TEXT(*keys, **kwargs):
+    from core.core_plugin.dialogue_loader import TEXT as get_text
+
+    return get_text(*keys, **kwargs)
+
+
 from core.core_plugin.stats import log_event
 from core.tasks import cancel_background_tasks
 

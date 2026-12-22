@@ -8,7 +8,7 @@ import random
 from settings import CURRENCY_NAME_GENITIVE, CURRENCY_SHORT_NAME
 from plugins.bank.db import get_balance, set_balance
 from database.sqlite_db import create_user_if_missing
-from varibles.dialogue_loader import TEXT
+from core.context import TEXT
 
 TEAM_SIZE = 5
 PACK_SIZE = 3

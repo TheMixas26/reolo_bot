@@ -8,7 +8,7 @@ from aiogram.types import FSInputFile, Message
 
 from .jobs import backupDB
 from .service import set_commands
-from varibles import TEXT
+from core.context import TEXT
 from core.core_plugin.stats import log_command_usage, log_event
 from database.sqlite_db import get_all_users
 

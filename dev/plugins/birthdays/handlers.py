@@ -3,7 +3,7 @@ from aiogram.filters import Command
 from aiogram.types import Message
 
 from core.core_plugin.stats import log_command_usage, log_event
-from varibles import TEXT
+from core.context import TEXT
 from .service import (
     add_birthday,
     add_birthday_by_username,

@@ -4,7 +4,7 @@ from aiogram.types import Message
 
 from core.core_plugin.stats import log_command_usage
 from .jobs import send_weather
-from varibles import TEXT
+from core.context import TEXT
 
 
 def register_handlers(context):
