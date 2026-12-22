@@ -1,4 +1,5 @@
 import asyncio
+import random
 
 from aiogram import Router
 from aiogram.filters import Command
@@ -15,12 +16,30 @@ from database.sqlite_db import get_all_users
 
 class AdminStates(StatesGroup):
     waiting_for_fake_post = State()
+    waiting_for_broadcast_challenge = State()
     waiting_for_broadcast = State()
+
+
+def _create_broadcast_challenge() -> tuple[str, int]:
+    operation = random.choice(("+", "-"))
+    left = random.randint(20, 99)
+    right = random.randint(10, 99)
+
+    if operation == "+":
+        return f"{left} + {right}", left + right
+
+    if left < right:
+        left, right = right, left
+    return f"{left} - {right}", left - right
 
 
 def register_handlers(context) -> Router:
     admin = context.admin_id
     router = Router(name="admin-utils-plugin") 
+
+    def clear_broadcast_waiting(user_id: int) -> None:
+        if getattr(context, "broadcast_waiting_for", None) == user_id:
+            context.broadcast_waiting_for = None
 
     @router.message(Command("fake_post"))
     async def handle_fake_post(message: Message, state: FSMContext):
@@ -97,13 +116,42 @@ def register_handlers(context) -> Router:
             await message.answer(TEXT("not_an_admin"))
             return
         log_command_usage("predlojka", "broadcast", message)
-        await message.reply(TEXT("broadcast_start"))
+        expression, answer = _create_broadcast_challenge()
+        await state.update_data(broadcast_answer=answer)
+        await state.set_state(AdminStates.waiting_for_broadcast_challenge)
+        await message.reply(TEXT("broadcast_start", expression=expression))
         # mark context so other plugins (eg. predlojka) won't intercept the admin's next message
+        context.broadcast_waiting_for = message.from_user.id
+
+    @router.message(AdminStates.waiting_for_broadcast_challenge, Command("cancel"))
+    @router.message(AdminStates.waiting_for_broadcast, Command("cancel"))
+    async def cancel_public_notify(message: Message, state: FSMContext):
+        if message.from_user.id != admin:
+            await message.answer(TEXT("not_an_admin"))
+            return
+        await state.clear()
+        clear_broadcast_waiting(message.from_user.id)
+        await message.reply(TEXT("broadcast_cancelled"))
+
+    @router.message(AdminStates.waiting_for_broadcast_challenge)
+    async def handle_broadcast_challenge(message: Message, state: FSMContext):
+        if message.from_user.id != admin:
+            await message.answer(TEXT("not_an_admin"))
+            return
+
         try:
-            setattr(context, "broadcast_waiting_for", message.from_user.id)
-        except Exception:
-            pass
+            answer = int((message.text or "").strip())
+        except ValueError:
+            await message.reply(TEXT("broadcast_challenge_wrong"))
+            return
+
+        challenge_data = await state.get_data()
+        if answer != challenge_data.get("broadcast_answer"):
+            await message.reply(TEXT("broadcast_challenge_wrong"))
+            return
+
         await state.set_state(AdminStates.waiting_for_broadcast)
+        await message.reply(TEXT("broadcast_ready"))
 
     @router.message(AdminStates.waiting_for_broadcast)
     async def handle_public_notify(message: Message, state: FSMContext):
@@ -133,12 +181,7 @@ def register_handlers(context) -> Router:
             try:
                 await state.clear()
             finally:
-                # clear context flag if set
-                try:
-                    if getattr(context, "broadcast_waiting_for", None) == message.from_user.id:
-                        setattr(context, "broadcast_waiting_for", None)
-                except Exception:
-                    pass
+                clear_broadcast_waiting(message.from_user.id)
 
     @router.message(Command("send_actual_db"))
     async def send_actual_db(message: Message):

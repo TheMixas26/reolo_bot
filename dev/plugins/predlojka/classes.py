@@ -18,6 +18,7 @@ TAG_ALIASES = {
     "#ignore": "#ignore",
     "#event": "#event",
     "#report": "#report",
+    "#репорт": "#report",
     "#message": "#message",
     "#dm": "#message",
 }
