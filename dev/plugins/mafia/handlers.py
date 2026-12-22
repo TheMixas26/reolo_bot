@@ -1,6 +1,7 @@
 from __future__ import annotations
  
 import asyncio
+import logging
  
 from aiogram import F, Router
 from aiogram.filters import Command
@@ -14,6 +15,7 @@ from aiogram.types import (
 from core.core_plugin.stats import log_command_usage, log_event
 from varibles import TEXT
 from core import games
+from core.tasks import create_background_task
  
 from . import service
  
@@ -272,7 +274,11 @@ def register_handlers(context) -> Router:
 
             await bot.edit_message_reply_markup(chat_id=game.chat_id, message_id=game.status_message_id, reply_markup=None)
             await deal_roles(game)
-            game.timer_task = asyncio.create_task(run_game_loop(game))
+            game.timer_task = create_background_task(
+                run_game_loop(game),
+                name=f"mafia-game-{game.chat_id}",
+                logger=logging.getLogger(__name__),
+            )
 
         except games.ChatBusyError as e:
             await message.reply(TEXT("mafia", "chat_busy", owner=e.owner))
@@ -301,6 +307,7 @@ def register_handlers(context) -> Router:
  
         if game.timer_task:
             game.timer_task.cancel()
+            await asyncio.gather(game.timer_task, return_exceptions=True)
         service.remove_game(message.chat.id)
         games.release(message.chat.id, "mafia")
         await message.reply(TEXT("mafia/stopped"))

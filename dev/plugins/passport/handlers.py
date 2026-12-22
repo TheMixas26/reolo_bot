@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 from aiogram import Router
@@ -46,13 +47,18 @@ def register_handlers(context) -> Router:
                 download_result = await message.bot.download_file(file_id.file_path)
                 avatar_bytes = _read_avatar_bytes(download_result)
         except ValueError:
-            message.reply("Не получилось прочитать аватар! Обратитесь к админу.")
+            await message.reply("Не получилось прочитать аватар! Обратитесь к админу.")
 
         except Exception as e:
             logger.exception(f"Не удалось скачать аватар пользователя {user.id} для паспорта\n\n{e}")
             avatar_bytes = None
 
-        png = render_passport_png(first_name, last_name if last_name else None, avatar_bytes)
+        png = await asyncio.to_thread(
+            render_passport_png,
+            first_name,
+            last_name if last_name else None,
+            avatar_bytes,
+        )
         caption = f"Паспорт {first_name} {last_name}".strip() if last_name else f"Паспорт {first_name}"
         await message.answer_photo(
             BufferedInputFile(png, filename="passport.png"),

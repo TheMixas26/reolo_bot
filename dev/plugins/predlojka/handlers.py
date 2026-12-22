@@ -13,6 +13,7 @@ from aiogram.filters import Command
 from varibles import TEXT
 
 from core.core_plugin.stats import log_event, log_command_usage
+from core.tasks import create_background_task
 from database.scheduled_posts_db import create_scheduled_post
 from database.sqlite_db import add_to_post_counter
 from .classes import Post, PublishResult, MediaAttachment, MediaType, Platform, Post, PostAuthor, PostOrigin, PostTarget, PublishResult, PostFormatter
@@ -1495,11 +1496,15 @@ async def _submit_external_post_async(post: Post, *, acknowledge_callback=None) 
 
 def submit_external_post(post: Post, *, acknowledge_callback=None) -> None:
     try:
-        loop = asyncio.get_running_loop()
+        asyncio.get_running_loop()
     except RuntimeError:
         asyncio.run(_submit_external_post_async(post, acknowledge_callback=acknowledge_callback))
         return
-    loop.create_task(_submit_external_post_async(post, acknowledge_callback=acknowledge_callback))
+    create_background_task(
+        _submit_external_post_async(post, acknowledge_callback=acknowledge_callback),
+        name="submit-external-post",
+        logger=logger,
+    )
 
 
 async def media_group_handler(message):
@@ -1523,7 +1528,11 @@ async def media_group_handler(message):
         await asyncio.sleep(MEDIA_GROUP_TIMEOUT)
         await process_media_group_for_moderation(media_group_key)
 
-    new_timer = asyncio.create_task(_delayed_process())
+    new_timer = create_background_task(
+        _delayed_process(),
+        name=f"process-media-group-{media_group_key}",
+        logger=logger,
+    )
     media_groups_timer[media_group_key] = new_timer
 
 

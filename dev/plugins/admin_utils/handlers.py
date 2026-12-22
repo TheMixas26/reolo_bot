@@ -1,4 +1,4 @@
-import subprocess
+import asyncio
 
 from aiogram import Router
 from aiogram.filters import Command
@@ -87,7 +87,8 @@ def register_handlers(context) -> Router:
             return
         log_command_usage("predlojka", "update_bot", message)
         await message.reply(TEXT("update_bot"))
-        subprocess.run(["git", "pull"], check=False)
+        process = await asyncio.create_subprocess_exec("git", "pull")
+        await process.wait()
         raise SystemExit("Бот перезапущен администратором")
 
     @router.message(Command("broadcast"))

@@ -10,6 +10,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from apscheduler.schedulers.background import BackgroundScheduler
 
 from core.core_plugin.stats import log_event
+from core.tasks import cancel_background_tasks
 
 from aiogram.client.default import DefaultBotProperties
 
@@ -159,6 +160,7 @@ class AppContext:
         await asyncio.gather(*(_start(runtime) for runtime in self.telegram_runtimes.values()))
 
     async def close_telegram_bots(self) -> None:
+        await cancel_background_tasks()
         for runtime in self.telegram_runtimes.values():
             result = runtime.bot.session.close()
             if hasattr(result, "__await__"):

@@ -104,7 +104,7 @@ def register_handlers(context) -> Router:
     async def help_command(message: Message):
         log_command_usage("predlojka", "help", message)
         try:
-            help_string = render_text_template(TEXT("help_info"))
+            help_string = TEXT("help_info")
             await message.reply(text=help_string, parse_mode="HTML")
         except Exception as error:
             logger.error(error)

@@ -85,7 +85,7 @@ def TEXT(*keys, **kwargs):
             data = random.choice(data)
 
         if isinstance(data, str) and kwargs:
-            data = data.format(**kwargs)
+            data = data.format(**kwargs)ё
 
         return data
 
@@ -108,3 +108,4 @@ def see_drama_script():
 
 if __name__ == "__main__":
     see_drama_script()
+    print("all_texts.json created"),
