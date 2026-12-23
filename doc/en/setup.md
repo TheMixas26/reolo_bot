@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Python `3.14+`
+- Python `3.11+` (for the built-in `tomllib` module)
 - Telegram bot tokens for the needed bots
 - Yandex Cloud keys, if `#ai` is used
 - VK token, if VK publishing is needed
@@ -13,14 +13,18 @@ Installing dependencies:
 pip install -r requirements.txt
 ```
 
-## Where `config.py` Should Be Located
+## Where `config.toml` Should Be Located
 
-The project expects a file `dev/config.py`.
+The current loader reads `dev/config.toml`. Create it with the interactive wizard:
 
-This is important for two reasons:
+```bash
+python dev/setup_config.py
+```
 
-- `dev/main.py` imports `config` as a module from the `dev` directory;
-- part of the paths in the code are specified relative to the repository root.
+This is important because:
+
+- `dev/config.py` loads the TOML file;
+- several paths in the code are resolved relative to the repository root.
 
 Therefore, run the project this way:
 
@@ -47,47 +51,63 @@ It includes:
 - calendar names;
 - other branding parameters that should not be considered secrets.
 
-## Example of `dev/config.py`
+## Main `dev/config.toml` Sections
 
-```python
-DEBUG_MODE = True
-HIBERNATION = False
+```toml
+config_version = "1.0.0"
 
-BANK_TOKEN = ""
-RPG_TOKEN = ""
-PREDLOJKA_TOKEN = ""
+[app]
+debug_mode = false
+hibernation = false
+private_channel = "IN_DEV"
 
-if DEBUG_MODE:
-    channel = -1009876543210
-else:
-    channel = -100223456789
+[database]
+host = "localhost"
+port = 5432
+user = "reolo_bot"
+password = "change-me"
+name = "reolo_database"
 
-admin = 123456789
-channel_red = 223456789
-chat_mishas_den = -100223456789
-backup_chat = 123123123123
-location = (55.75, 37.62)
+[tokens.normal]
+predlojka = "bot-token"
+rpg = "bot-token"
+bank = "bot-token"
 
-CATALOG_ID = "{yandex_cloud_catalog_id}"
-SECRET_KEY = "{yandex_cloud_api_key}"
+[ids.normal]
+channel = 0
+admin = 0
+channel_red = 0
+chat_mishas_den = 0
+backup_chat = 0
 
-# Optional: VK publishing
-VK_TOKEN = ""
-VK_OWNER_ID = None
-VK_GROUP_ID = None
-VK_API_VERSION = "5.199"
+[locations]
+stavropol = [45.0428, 41.9734]
+
+[ai]
+catalog_id = ""
+key_id = ""
+secret_key = ""
+
+[vk]
+enabled = false
+token = ""
+group_id = 0
+owner_id = 0
+api_version = "5.199"
 ```
 
-## What is Configured in `config.py`
+## What is Configured in `config.toml`
 
-- `DEBUG_MODE` — launch mode for the test environment;
-- `HIBERNATION` — restricted mode for the suggestion bot;
-- `PREDLOJKA_TOKEN`, `BANK_TOKEN`, `RPG_TOKEN` — Telegram bot tokens;
-- `channel`, `channel_red`, `chat_mishas_den`, `backup_chat` — channel and chat IDs;
-- `admin` — Telegram ID of the administrator;
-- `location` — coordinates for the weather forecast;
-- `CATALOG_ID` and `SECRET_KEY` — YandexGPT settings;
-- `VK_TOKEN`, `VK_OWNER_ID`, `VK_GROUP_ID`, `VK_API_VERSION` — optional VK settings.
+- `[app].debug_mode` — launch mode for the test environment;
+- `[app].hibernation` — restricted mode for the suggestion bot;
+- `[tokens.*]` — Telegram bot tokens for `normal` and `debug` modes;
+- `[ids.*]` — channel, chat and administrator IDs for each mode;
+- `[locations]` — city coordinates for weather forecasts;
+- `[ai]` — YandexGPT settings;
+- `[vk]` — optional VK integration;
+- `[database]` — PostgreSQL connection parameters.
+
+The connection can also be overridden with `DATABASE_URL`; it is consumed through `asyncpg`.
 
 The transfer commission is set in `dev/settings.py` through `BANK_TRANSFER_COMMISSION`.
 
@@ -106,7 +126,7 @@ On startup:
 - `bot_errors.log` is recreated;
 - plugin texts are loaded;
 - handlers and background jobs are registered;
-- tests are run with `python -m pytest tests/ -v`;
+- tests are run with `python -m pytest -q`;
 - if tests pass, the scheduler starts;
 - the main bot, RPG bot and bank bot start;
 - the VK listener starts if the VK adapter is configured.
@@ -115,13 +135,10 @@ If tests fail, `dev/main.py` exits and bots are not started.
 
 ## Database
 
-The main database is created automatically at:
+The main database is PostgreSQL. Set it in `[database]` in
+`dev/config.toml` or override the connection with `DATABASE_URL`.
 
-```text
-dev/database/bot.sqlite3
-```
-
-Tables are created in `database/sqlite_db.py` on first module import.
+Tables are created in `dev/database/sqlite_db.py` during plugin initialization.
 
 Scheduled posts and drafts are stored separately:
 

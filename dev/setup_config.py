@@ -18,7 +18,7 @@ from pathlib import Path
 # Paths
 # ============================================================
 
-ROOT_DIR = Path(__file__).resolve().parent
+ROOT_DIR = Path(__file__).resolve().parent.parent
 CONFIG_DIR = ROOT_DIR / "dev"
 CONFIG_PATH = CONFIG_DIR / "config.toml"
 

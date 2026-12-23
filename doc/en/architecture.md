@@ -9,10 +9,10 @@ It:
 - creates `AIService`, `BackgroundScheduler` and the shared `AppContext`;
 - loads text resources for enabled plugins;
 - registers `CorePlugin` and plugins from the `enabled_plugins` list;
-- runs `pytest tests/ -v` before starting bots;
+- runs `python -m pytest -q` before starting bots;
 - starts the background scheduler;
-- creates separate threads for the main, RPG and bank Telegram bots;
-- starts the VK listener if the VK adapter is configured;
+- runs the main, RPG and bank Telegram bots as parallel polling tasks in one asyncio application;
+- keeps the VK listener disabled in the current `enabled_plugins` list;
 - restarts Telegram bot polling when it fails.
 
 ## Directory Structure
@@ -82,7 +82,7 @@ Publishing is located in `dev/posting/`.
 
 - `models.py` describes posts, platforms and publishing targets;
 - `services.py` contains `PostPublisher`;
-- `runtime.py` builds adapters from `dev/config.py`;
+- `runtime.py` builds adapters from `AppContext` settings loaded by `dev/config.py` from `dev/config.toml`;
 - `adapters/telegram.py` publishes to Telegram;
 - `adapters/vk.py` publishes to VK.
 
@@ -90,13 +90,8 @@ Telegram is active by default. VK is added when the config contains `VK_TOKEN` a
 
 ## Main Data
 
-The main SQLite database is created at:
-
-```text
-dev/database/bot.sqlite3
-```
-
-It creates, among others, the following tables:
+The main database is PostgreSQL. Configure it in `dev/config.toml` or with
+`DATABASE_URL`. Initialization creates, among others, the following tables:
 
 - `user_accounts`
 - `birthdays`

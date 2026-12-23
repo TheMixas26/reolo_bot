@@ -15,10 +15,10 @@
 - создаёт `AIService`, `BackgroundScheduler` и общий `AppContext`;
 - загружает текстовые ресурсы для включённых плагинов;
 - регистрирует `CorePlugin` и плагины из списка `enabled_plugins`;
-- перед запуском ботов выполняет `pytest tests/ -v`;
+- перед запуском ботов выполняет `python -m pytest -q`;
 - запускает планировщик фоновых задач;
-- ассинхронно запускает ботов;
-- запускает VK-listener, если VK-адаптер настроен.
+- запускает основного, банкового и RPG-ботов как параллельные polling-задачи одного asyncio-приложения;
+- VK-listener в текущем `enabled_plugins` отключён.
 
 ## Структура каталогов
 
@@ -94,7 +94,7 @@ texts.json     текстовые шаблоны
 
 - `models.py` описывает посты, платформы и цели публикации;
 - `services.py` содержит `PostPublisher`;
-- `runtime.py` собирает адаптеры из `dev/config.py`;
+- `runtime.py` собирает адаптеры из настроек `AppContext`, загруженных `dev/config.py` из `dev/config.toml`;
 - `adapters/telegram.py` публикует в Telegram;
 - `adapters/vk.py` публикует во VK.
 
@@ -102,13 +102,8 @@ texts.json     текстовые шаблоны
 
 ## Основные данные
 
-[!] Основная SQLite-база создаётся по пути:
-
-```text [!]
-dev/database/bot.sqlite3
-```
-
-В ней создаются, среди прочего, такие таблицы:
+[!] Основная база — PostgreSQL. Подключение задаётся в `dev/config.toml`
+или переменной `DATABASE_URL`. При инициализации создаются, среди прочего:
 
 - `user_accounts`
 - `birthdays`

@@ -9,7 +9,7 @@
 
 ## Требования
 
-- Python `3.14+`
+- Python `3.11+` (для встроенного модуля `tomllib`)
 - Telegram bot tokens для нужных ботов
 - ключи Yandex Cloud, если используется `#ai`
 - VK token, если нужна публикация во VK
@@ -20,18 +20,18 @@
 pip install -r requirements.txt
 ```
 
-## Где должен лежать `config.py`
+## Где должен лежать `config.toml`
 
-Проект ожидает файл `dev/config.py`. Готовый шаблон без секретов лежит в
-`dev/config.example.py`:
+Текущий загрузчик читает `dev/config.toml`. Создать файл с правильными
+секциями можно интерактивным мастером:
 
 ```bash
-cp dev/config.example.py dev/config.py
+python dev/setup_config.py
 ```
 
 Это важно по двум причинам:
 
-- `dev/main.py` импортирует `config` как модуль из каталога `dev`;
+- `dev/config.py` загружает именно TOML-файл;
 - часть путей в коде задана относительно корня репозитория.
 
 Поэтому запускать проект стоит именно так:
@@ -59,58 +59,66 @@ dev/settings.py
 - названия календаря;
 - другие параметры брендинга, которые не должны считаться секретами.
 
-## Пример `dev/config.py`
+## Основные секции `dev/config.toml`
 
-```python
-DEBUG_MODE = True
-HIBERNATION = False
+Мастер создаёт конфигурацию следующей структуры:
 
-BANK_TOKEN = ""
-RPG_TOKEN = ""
-PREDLOJKA_TOKEN = ""
+```toml
+config_version = "1.0.0"
 
-POSTGRES_HOST = os.getenv("POSTGRES_HOST", "localhost")
-POSTGRES_PORT = int(os.getenv("POSTGRES_PORT", "5432"))
-POSTGRES_USER = os.getenv("POSTGRES_USER", "postgres")
-POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD", "postgres")
-POSTGRES_DB = os.getenv("POSTGRES_DB", "database")
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    f"postgresql://{POSTGRES_USER}:{POSTGRES_PASSWORD}@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}",
-)
-POSTGRES_DSN = DATABASE_URL
+[app]
+debug_mode = false
+hibernation = false
+private_channel = "IN_DEV"
 
-if DEBUG_MODE:
-    channel = -1009876543210
-else:
-    channel = -100223456789
+[database]
+host = "localhost"
+port = 5432
+user = "reolo_bot"
+password = "change-me"
+name = "reolo_database"
 
-admin = 123456789
-channel_red = 223456789
-chat_mishas_den = -100223456789
-backup_chat = 123123123123
-location = (55.75, 37.62)
+[tokens.normal]
+predlojka = "bot-token"
+rpg = "bot-token"
+bank = "bot-token"
 
-CATALOG_ID = "{yandex_cloud_catalog_id}"
-SECRET_KEY = "{yandex_cloud_api_key}"
+[ids.normal]
+channel = 0
+admin = 0
+channel_red = 0
+chat_mishas_den = 0
+backup_chat = 0
 
-# Опционально: публикация во VK
-VK_TOKEN = ""
-VK_OWNER_ID = None
-VK_GROUP_ID = None
-VK_API_VERSION = "5.199"
+[locations]
+stavropol = [45.0428, 41.9734]
+
+[ai]
+catalog_id = ""
+key_id = ""
+secret_key = ""
+
+[vk]
+enabled = false
+token = ""
+group_id = 0
+owner_id = 0
+api_version = "5.199"
 ```
 
-## Что настраивается в `config.py`
+## Что настраивается в `config.toml`
 
-- `DEBUG_MODE` — режим запуска для тестового окружения;
-- `HIBERNATION` — ограниченный режим работы предложки;
-- `PREDLOJKA_TOKEN`, `BANK_TOKEN`, `RPG_TOKEN` — токены Telegram-ботов;
-- `channel`, `channel_red`, `chat_mishas_den`, `backup_chat` — ID каналов и чатов;
-- `admin` — Telegram ID администратора;
-- `location` — координаты для прогноза погоды;
-- `CATALOG_ID` и `SECRET_KEY` — настройки YandexGPT;
-- `VK_TOKEN`, `VK_OWNER_ID`, `VK_GROUP_ID`, `VK_API_VERSION` — опциональные настройки VK.
+- `[app].debug_mode` — режим запуска для тестового окружения;
+- `[app].hibernation` — ограниченный режим работы предложки;
+- `[tokens.*]` — токены Telegram-ботов для режимов `normal` и `debug`;
+- `[ids.*]` — ID каналов, чатов и администратора для каждого режима;
+- `[locations]` — координаты городов для прогноза погоды;
+- `[ai]` — настройки YandexGPT;
+- `[vk]` — опциональная интеграция VK.
+- `[database]` — параметры PostgreSQL.
+
+Либо можно переопределить подключение переменной окружения `DATABASE_URL`;
+подключение всё равно создаётся через `asyncpg`.
 
 Комиссия переводов задаётся в `dev/settings.py` через `BANK_TRANSFER_COMMISSION`.
 
@@ -129,22 +137,21 @@ python dev/main.py
 - пересоздаётся `bot_errors.log`;
 - загружаются тексты плагинов;
 - регистрируются обработчики и фоновые задачи;
-- запускаются тесты командой `python -m pytest tests/ -v` ([!]);
+- запускаются тесты командой `python -m pytest -q`;
 - если тесты прошли, стартует планировщик;
 - запускаются основной бот, RPG-бот и банковый бот ([!]);
-- запускается VK-listener, если VK-адаптер настроен.
+- VK-listener в текущей конфигурации не запускается, пока `VKPlugin`
+  не включён в `enabled_plugins` в `dev/main.py`.
 
 Если тесты падают, `dev/main.py` завершает работу и боты не запускаются.
 
 ## [!] База данных
 
-[!] Основная база создаётся автоматически по пути:
+[!] Основная база — PostgreSQL. Подключение задаётся `[database]` в
+`dev/config.toml` или переменной `DATABASE_URL`.
 
-```text [!]
-dev/database/bot.sqlite3
-```
-
-[!] Таблицы создаются в `database/sqlite_db.py` при первом импорте модуля.
+Таблицы создаются в `dev/database/sqlite_db.py` при инициализации плагинов
+после запуска event loop.
 
 Отложенные публикации и черновики хранятся отдельно:
 
