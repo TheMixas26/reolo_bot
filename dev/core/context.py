@@ -13,12 +13,11 @@ from core.events import EventBus
 
 
 def TEXT(*keys, **kwargs):
-    from core.core_plugin.dialogue_loader import TEXT as get_text
+    from plugins.core_plugin.dialogue_loader import TEXT as get_text
 
     return get_text(*keys, **kwargs)
 
 
-from core.core_plugin.stats import log_event
 from core.tasks import cancel_background_tasks
 
 from aiogram.client.default import DefaultBotProperties
@@ -129,6 +128,8 @@ class AppContext:
         return self.telegram_runtimes[bot_name].dispatcher
 
     async def start_telegram_bots(self) -> None:
+        from plugins.core_plugin.stats import log_event
+
         if not self.telegram_runtimes:
             self.logger.warning("Нет зарегистрированных Telegram-ботов для запуска.")
             return

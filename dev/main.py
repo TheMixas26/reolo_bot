@@ -12,9 +12,9 @@ import config as cfg
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from core.context import AppContext, TEXT
-from core.core_plugin import CorePlugin
-from core.core_plugin.dialogue_loader import load_texts
-from core.core_plugin.stats import log_event
+from plugins.core_plugin import CorePlugin
+from plugins.core_plugin.dialogue_loader import load_texts
+from plugins.core_plugin.stats import log_event
 
 from plugins import *
 
@@ -23,12 +23,8 @@ from plugins.ai import AIService
 # from plugins.vk import VKPlugin
 
 
-DEBUG_MODE = getattr(cfg, "DEBUG_MODE", False)
-HIBERNATION = getattr(cfg, "HIBERNATION", False)
-
-
 logging.basicConfig(
-    level=logging.DEBUG if DEBUG_MODE else logging.INFO,
+    level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     handlers=[
         logging.FileHandler("bot_errors.log", encoding="utf-8"),
@@ -37,31 +33,6 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger(__name__)
-
-ai_service = AIService(
-    catalog_id=getattr(cfg, "CATALOG_ID", ""),
-    secret_key=getattr(cfg, "SECRET_KEY", ""),
-    logger=logger.getChild("ai"),
-)
-
-scheduler = AsyncIOScheduler()
-
-context = AppContext(
-    scheduler=scheduler,
-    logger=logger,
-    config=cfg,
-    admin_id=cfg.admin,
-    chat_mishas_den=cfg.chat_mishas_den,
-    channel=cfg.channel,
-    debug_status=DEBUG_MODE,
-    hybernation_status=HIBERNATION,
-    ai_service=ai_service,
-    telegram_admin_target=cfg.admin,
-)
-
-kochegar = context.logger_factory("core", persona="Кочегар")
-varya = context.logger_factory("predlojka", persona="Варя")
-
 
 enabled_plugins = [
     PredlojkaPlugin,
@@ -79,11 +50,47 @@ enabled_plugins = [
     # PassportPlugin,
 ]
 
-load_texts(enabled_plugins)
+DEBUG_MODE = False
+HIBERNATION = False
+scheduler = None
+context = None
+kochegar = None
+varya = None
 
-CorePlugin.setup(context)
-for plugin in enabled_plugins:
-    plugin.setup(context)
+
+def _initialize_application() -> None:
+    global DEBUG_MODE, HIBERNATION, scheduler, context, kochegar, varya
+
+    config = cfg.load_config()
+    DEBUG_MODE = config.app.debug_mode
+    HIBERNATION = config.app.hibernation
+    logger.setLevel(logging.DEBUG if DEBUG_MODE else logging.INFO)
+
+    ai_service = AIService(
+        catalog_id=config.ai.catalog_id,
+        secret_key=config.ai.secret_key,
+        logger=logger.getChild("ai"),
+    )
+    scheduler = AsyncIOScheduler()
+    context = AppContext(
+        scheduler=scheduler,
+        logger=logger,
+        config=config,
+        admin_id=config.ids.admin,
+        chat_mishas_den=config.ids.chat_mishas_den,
+        channel=config.ids.channel,
+        debug_status=DEBUG_MODE,
+        hybernation_status=HIBERNATION,
+        ai_service=ai_service,
+        telegram_admin_target=config.ids.admin,
+    )
+
+    kochegar = context.logger_factory("core", persona="Кочегар")
+    varya = context.logger_factory("predlojka", persona="Варя")
+    load_texts(enabled_plugins)
+    CorePlugin.setup(context)
+    for plugin in enabled_plugins:
+        plugin.setup(context)
 
 
 async def run_pre_launch_tests():
@@ -131,7 +138,13 @@ async def initialize_plugins() -> None:
         await initializer(context)
 
 
-async def run(skip_tests: bool = False, notify_admin: bool = False) -> None:
+async def run(
+    skip_tests: bool = False,
+    notify_admin: bool = False,
+    all_texts: bool = False,
+) -> None:
+    _initialize_application()
+
     with open("bot_errors.log", "w", encoding="utf-8") as file:
         file.write("=== Новая сессия ===\n")
         file.write("КОЧЕГАР ЗАСТУПИЛ НА СМЕНУ\n\n")
@@ -147,10 +160,10 @@ async def run(skip_tests: bool = False, notify_admin: bool = False) -> None:
         if not await run_pre_launch_tests():
             raise SystemExit(1)
 
-    if args.all_texts:
+    if all_texts:
         kochegar.say("Хочу увидеть пьесу целиком!")
         logger.info("📋 Создание all_texts.json...")
-        from core.core_plugin.dialogue_loader import see_drama_script
+        from plugins.core_plugin.dialogue_loader import see_drama_script
         see_drama_script()
 
     try:
@@ -240,7 +253,11 @@ if __name__ == "__main__":
             pass
 
     async def _run_and_wait():
-        task = asyncio.create_task(run(skip_tests=args.skip_tests, notify_admin=args.notify_admin)) # TODO: Угадайте что, разумеется это не работает! Починить...
+        task = asyncio.create_task(run(
+            skip_tests=args.skip_tests,
+            notify_admin=args.notify_admin,
+            all_texts=args.all_texts,
+        )) # TODO: Угадайте что, разумеется это не работает! Починить...
         await stop_event.wait()
         task.cancel()
         try:

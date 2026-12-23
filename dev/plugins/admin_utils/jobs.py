@@ -4,7 +4,7 @@ from pathlib import Path
 
 from aiogram.types import FSInputFile
 
-from core.core_plugin.stats import EVENTS_LOG_PATH, write_summary_report
+from plugins.core_plugin.stats import EVENTS_LOG_PATH, write_summary_report
 from core.context import TEXT
 from .service import crisis_log, crisis_tg
 

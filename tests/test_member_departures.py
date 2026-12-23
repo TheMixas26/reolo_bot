@@ -10,7 +10,7 @@ class MemberDepartureTests(unittest.TestCase):
     def test_classifies_voluntary_and_admin_departures(self):
         with isolated_project_imports():
             handlers = __import__(
-                "core.core_plugin.handlers",
+                "plugins.core_plugin.handlers",
                 fromlist=["get_member_departure_reason"],
             )
 

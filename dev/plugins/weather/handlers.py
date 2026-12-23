@@ -2,7 +2,7 @@ from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import Message
 
-from core.core_plugin.stats import log_command_usage
+from plugins.core_plugin.stats import log_command_usage
 from .jobs import send_weather
 from core.context import TEXT
 

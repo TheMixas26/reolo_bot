@@ -12,7 +12,7 @@ from aiogram.types import (
     Message,
 )
  
-from core.core_plugin.stats import log_command_usage, log_event
+from plugins.core_plugin.stats import log_command_usage, log_event
 from core.context import TEXT
 from core import games
 from core.tasks import create_background_task

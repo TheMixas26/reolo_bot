@@ -51,16 +51,33 @@ class CallbackFilterRegressionTests(unittest.TestCase):
         source, tree = _read_ast("dev/plugins/mafia/handlers.py")
 
         self.assertNotIn("chat_id.chat.id", source)
-        finalizers = [
-            ast.unparse(ast.Module(body=node.finalbody, type_ignores=[]))
+        game_loop = next(
+            node
             for node in ast.walk(tree)
-            if isinstance(node, ast.Try) and node.finalbody
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == "run_game_loop"
+        )
+        finalizer_calls = [
+            node
+            for try_node in ast.walk(game_loop)
+            if isinstance(try_node, ast.Try) and try_node.finalbody
+            for statement in try_node.finalbody
+            for node in ast.walk(statement)
+            if isinstance(node, ast.Call)
         ]
         self.assertTrue(
             any(
-                'games.release(game.chat_id, "mafia")' in block
-                and "service.remove_game(game.chat_id)" in block
-                for block in finalizers
+                ast.unparse(call.func) == "games.release"
+                and len(call.args) == 2
+                and ast.unparse(call.args[0]) == "game.chat_id"
+                and isinstance(call.args[1], ast.Constant)
+                and call.args[1].value == "mafia"
+                for call in finalizer_calls
+            )
+            and any(
+                ast.unparse(call.func) == "service.remove_game"
+                and len(call.args) == 1
+                and ast.unparse(call.args[0]) == "game.chat_id"
+                for call in finalizer_calls
             ),
             "run_game_loop должен освобождать чат в finally",
         )

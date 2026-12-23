@@ -2,7 +2,7 @@ from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import Message
 
-from core.core_plugin.stats import log_command_usage, log_event
+from plugins.core_plugin.stats import log_command_usage, log_event
 from core.context import TEXT
 from .service import (
     add_birthday,

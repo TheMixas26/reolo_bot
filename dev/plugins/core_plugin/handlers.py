@@ -11,7 +11,7 @@ except ImportError:
 
 from core.context import TEXT
 from settings import PROJECT_NAME, render_text_template
-from core.core_plugin.stats import log_command_usage, log_event
+from plugins.core_plugin.stats import log_command_usage, log_event
 from core.manifest import render_summary
 from database.sqlite_db import user_exists, create_user_if_missing
 from .service import get_changelog

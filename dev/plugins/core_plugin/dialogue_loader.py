@@ -4,7 +4,7 @@ from pathlib import Path
 DIALOGS = {}
 
 DEV_DIR = Path(__file__).resolve().parents[2]
-CORE_TEXTS = DEV_DIR / "core" / "core_plugin" / "texts.json"
+CORE_TEXTS = DEV_DIR / "plugins" / "core_plugin" / "texts.json"
 PLUGINS_DIR = DEV_DIR / "plugins"
 
 
@@ -38,7 +38,11 @@ def iter_plugin_texts() -> list[Path]:
     """Находит тексты всех плагинов без импорта самих плагинов."""
     if not PLUGINS_DIR.exists():
         return []
-    return sorted(PLUGINS_DIR.glob("*/texts.json"))
+    return sorted(
+        path
+        for path in PLUGINS_DIR.glob("*/texts.json")
+        if path.parent.name != "core_plugin"
+    )
 
 
 def load_texts(enabled_plugins=None):

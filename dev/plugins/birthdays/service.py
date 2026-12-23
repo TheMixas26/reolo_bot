@@ -1,4 +1,4 @@
-from core.core_plugin.stats import log_event
+from plugins.core_plugin.stats import log_event
 from .db import (
     upsert_birthday,
     get_all_birthdays as fetch_all_birthdays,

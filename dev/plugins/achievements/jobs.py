@@ -1,4 +1,4 @@
-from core.core_plugin.stats import log_event
+from plugins.core_plugin.stats import log_event
 from core.context import TEXT
 from core.events import Event
 from .db import get_achievement_by_code, grant_achievement

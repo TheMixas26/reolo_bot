@@ -46,7 +46,7 @@ def resolve_text_key(data: dict, keys: tuple[str, ...]):
 
 class DialogueTextsTests(unittest.TestCase):
     def test_texts_json_contains_every_used_key(self):
-        from core.core_plugin.dialogue_loader import DIALOGS
+        from plugins.core_plugin.dialogue_loader import DIALOGS
 
         for text_call in sorted(USED_TEXT_CALLS, key=lambda item: item.keys):
             display_key = " -> ".join(text_call.keys)
@@ -64,7 +64,7 @@ class DialogueTextsTests(unittest.TestCase):
 
     def test_text_returns_string_for_every_used_key(self):
         from core import context
-        from core.core_plugin import dialogue_loader
+        from plugins.core_plugin import dialogue_loader
 
         with patch.object(
             dialogue_loader.random,

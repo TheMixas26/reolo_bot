@@ -12,7 +12,7 @@ from aiogram.types import Message
 from aiogram.filters import Command
 from core.context import TEXT
 
-from core.core_plugin.stats import log_event, log_command_usage
+from plugins.core_plugin.stats import log_event, log_command_usage
 from core.events import EventType
 from core.tasks import create_background_task
 from database.scheduled_posts_db import create_scheduled_post
@@ -127,11 +127,11 @@ def _configure_runtime(context) -> None:
     predlojka_bot = context.predlojka_bot
     telegram_admin_target = context.telegram_admin_target
     admin = context.admin_id
-    channel = context.config.channel
-    channel_red = context.config.channel_red
-    chat_mishas_den = context.config.chat_mishas_den
+    channel = context.config.ids.channel
+    channel_red = context.config.ids.channel_red
+    chat_mishas_den = context.config.ids.chat_mishas_den
     backup_chat = context.config.ids.backup_chat
-    HIBERNATION = False
+    HIBERNATION = context.config.app.hibernation
     predlojka_service.configure(context)
 
 

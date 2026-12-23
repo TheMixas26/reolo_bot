@@ -3,7 +3,7 @@ from aiogram.filters import Command
 from aiogram.types import Message
 
 from core.context import TEXT
-from core.core_plugin.stats import log_command_usage
+from plugins.core_plugin.stats import log_command_usage
 
 
 def register_handlers(context) -> Router:
