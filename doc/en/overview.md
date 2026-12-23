@@ -28,7 +28,8 @@ The project runs three Telegram bots:
 
 Their launch is coordinated through one entrypoint: `dev/main.py`.
 
-The project can also connect a VK adapter. It is used to publish posts to a VK wall when `VK_TOKEN` and `VK_OWNER_ID` or `VK_GROUP_ID` are set in `dev/config.py`.
+The VK adapter is currently disabled in `dev/main.py`. To enable it, add `VKPlugin`
+to `enabled_plugins` and configure the `[vk]` section in `dev/config.toml`.
 
 ## Key Scenarios
 
