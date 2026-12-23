@@ -1,0 +1,48 @@
+{
+  "material-icon-theme.folders.associations": {
+    "achievements": "features",
+    "admin_utils": "admin",
+    "ai": "robot",
+    "bank": "database",
+    "birthdays": "event",
+    "calendar": "layout",
+    "cardgame": "console",
+    "core_plugin": "core",
+    "mafia": "secure",
+    "passport": "attachment",
+    "predlojka": "messages",
+    "sponsorship": "link",
+    "vk": "connection",
+    "weather": "cloud-functions"
+  },
+    "material-icon-theme.files.customClones": [
+      {
+        "name": "bot-texts",
+        "base": "document",
+        "color": "#FFCA28",
+        "lightColor": "#F57F17",
+        "fileNames": ["texts.json"]
+      },
+      {
+        "name": "bot-handlers",
+        "base": "python",
+        "color": "#42A5F5",
+        "lightColor": "#1565C0",
+        "fileNames": ["handlers.py"]
+      },
+      {
+        "name": "bot-service",
+        "base": "settings",
+        "color": "#26A69A",
+        "lightColor": "#00695C",
+        "fileNames": ["service.py"]
+      },
+      {
+        "name": "bot-plugin",
+        "base": "rocket",
+        "color": "#AB47BC",
+        "lightColor": "#6A1B9A",
+        "fileNames": ["plugin.py"]
+      }
+    ]
+}

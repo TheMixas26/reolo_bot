@@ -1,7 +1,6 @@
 from .handlers import register_handlers
 from .jobs import on_post_approved
 from core.manifest import PluginManifest, register_manifest
-from core.events import EventType
 
 MANIFEST = register_manifest(PluginManifest(
         name="achievments",
@@ -32,7 +31,7 @@ class AchievementsPlugin:
         logger = context.logger_factory("achievements", persona="Варя")
         logger.say("За ачивками слежу!")
         context.events.subscribe(
-            EventType.POST_APPROVED,
+            "post.approved",
             lambda event: on_post_approved(context, event),
         )
         AchievementsPlugin.register_handlers(context)

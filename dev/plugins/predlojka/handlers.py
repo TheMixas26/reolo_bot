@@ -13,12 +13,10 @@ from aiogram.filters import Command
 from core.context import TEXT
 
 from plugins.core_plugin.stats import log_event, log_command_usage
-from core.events import EventType
 from core.tasks import create_background_task
 from database.scheduled_posts_db import create_scheduled_post
 from database.sqlite_db import add_to_post_counter
 from .classes import Post, PublishResult, MediaAttachment, MediaType, Platform, Post, PostAuthor, PostOrigin, PostTarget, PublishResult, PostFormatter
-from plugins.ai.handlers import process_ai_message
 from .service import thx_for_message
 from database.scheduled_posts_db import list_scheduled_posts
 
@@ -43,6 +41,10 @@ from .service import (
     storage_user_id_for_post,
     _preview_scheduled_payload
 )
+
+AI_REQUESTED = "ai.requested"
+POST_APPROVED = "post.approved"
+# спасибо нейронке за бессмысленные переменные...
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -100,7 +102,7 @@ async def _emit_post_approved(payload: dict) -> None:
         else None
     )
     await plugin_context.events.emit(
-        EventType.POST_APPROVED,
+        POST_APPROVED,
         user_id=source_user_id,
         post_id=post_id,
         content_type=payload.get("content_type", "unknown"),
@@ -1141,7 +1143,14 @@ async def _submit_single_message(message) -> None:
             logger.error("AI-запрос нельзя обработать: PredlojkaPlugin не получил AppContext.")
             await _maybe_await(message.reply("AI сейчас не подключён. Попробуй чуть позже."))
             return
-        await process_ai_message(plugin_context, message, content)
+        await plugin_context.events.emit(
+            AI_REQUESTED,
+            user_id=message.from_user.id,
+            chat_id=message.chat.id,
+            message_id=message.message_id,
+            prompt=content.clean_text or message.text,
+            display_name=_display_name(message.from_user),
+        )
         return
 
     if content.route == "post" and not _can_submit_post(message.chat.id):

@@ -4,7 +4,6 @@ from .service import reward_approved_post
 
 from core.manifest import PluginManifest, register_manifest
 from core.context import AppContext
-from core.events import EventType
 
 MANIFEST = register_manifest(PluginManifest(
         name="Bank plugin",
@@ -41,7 +40,7 @@ class BankPlugin:
         context.ensure_bot("predlojka", display_name="ПРЕДЛОЖКА")
         context.ensure_bot("bank", display_name="БАНК")
 
-        context.events.subscribe(EventType.POST_APPROVED, reward_approved_post)
+        context.events.subscribe("post.approved", reward_approved_post)
         BankPlugin.register_jobs(context)
         predlojka_router, bank_router = register_handlers(context)
         context.include_router("predlojka", predlojka_router)

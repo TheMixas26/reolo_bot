@@ -2,6 +2,8 @@ from .handlers import register_handlers
 from .jobs import publish_due_scheduled_posts
 from core.manifest import PluginManifest, register_manifest
 
+POST_APPROVED = "post.approved"
+
 MANIFEST = register_manifest(PluginManifest(
         name="Predlojka MAIN",
         persona="Варя",
@@ -42,6 +44,11 @@ class PredlojkaPlugin:
 
     @staticmethod
     def setup(context):
+        context.events.register_event(
+            POST_APPROVED,
+            owner="predlojka",
+            description="Пост успешно опубликован.",
+        )
         context.ensure_bot("predlojka", display_name="ПРЕДЛОЖКА")
         logger = context.logger_factory("predlojka", persona="Варя")
         logger.say("Плагин предложки подключён.")

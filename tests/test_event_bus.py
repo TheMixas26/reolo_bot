@@ -4,7 +4,7 @@ import asyncio
 import logging
 import types
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from tests.support import isolated_project_imports
 
@@ -12,10 +12,12 @@ from tests.support import isolated_project_imports
 class EventBusTests(unittest.TestCase):
     def test_all_subscribers_receive_the_same_event_concurrently(self):
         with isolated_project_imports():
-            from core.events import EventBus, EventType
+            from core.events import EventBus
 
             async def run():
                 bus = EventBus(logging.getLogger("test.events"))
+                event_name = "post.approved"
+                bus.register_event(event_name, owner="predlojka")
                 second_subscriber_started = asyncio.Event()
                 received = []
 
@@ -27,9 +29,9 @@ class EventBusTests(unittest.TestCase):
                     second_subscriber_started.set()
                     received.append(("second", event.payload["user_id"]))
 
-                bus.subscribe(EventType.POST_APPROVED, first)
-                bus.subscribe(EventType.POST_APPROVED, second)
-                failures = await bus.emit(EventType.POST_APPROVED, user_id=42)
+                bus.subscribe(event_name, first)
+                bus.subscribe(event_name, second)
+                failures = await bus.emit(event_name, user_id=42)
 
                 self.assertEqual(failures, [])
                 self.assertCountEqual(received, [("first", 42), ("second", 42)])
@@ -38,18 +40,20 @@ class EventBusTests(unittest.TestCase):
 
     def test_bank_and_achievements_subscribe_to_approved_post(self):
         with isolated_project_imports():
-            from core.events import EventBus, EventType
+            from core.events import EventBus
             from plugins.achievements import jobs as achievement_jobs
             from plugins.bank import service as bank_service
 
             async def run():
                 bus = EventBus(logging.getLogger("test.events"))
+                event_name = "post.approved"
+                bus.register_event(event_name, owner="predlojka")
                 context = types.SimpleNamespace(
                     predlojka_bot=types.SimpleNamespace(send_message=AsyncMock())
                 )
-                bus.subscribe(EventType.POST_APPROVED, bank_service.reward_approved_post)
+                bus.subscribe(event_name, bank_service.reward_approved_post)
                 bus.subscribe(
-                    EventType.POST_APPROVED,
+                    event_name,
                     lambda event: achievement_jobs.on_post_approved(context, event),
                 )
 
@@ -67,7 +71,7 @@ class EventBusTests(unittest.TestCase):
                      patch.object(achievement_jobs, "grant_achievement", AsyncMock(return_value=True)) as grant, \
                      patch.object(achievement_jobs, "log_event") as achievement_log:
                     failures = await bus.emit(
-                        EventType.POST_APPROVED,
+                         event_name,
                         user_id=7,
                         post_id="telegram:20:30",
                     )
@@ -81,12 +85,66 @@ class EventBusTests(unittest.TestCase):
 
             asyncio.run(run())
 
+    def test_ai_plugin_handles_request_from_event_bus(self):
+        with isolated_project_imports():
+            from core.events import EventBus
+            from plugins.ai import handlers as ai_handlers
+            from plugins.ai.plugin import AIPlugin
+
+            async def run():
+                bot = types.SimpleNamespace(
+                    send_message=AsyncMock(return_value=types.SimpleNamespace(message_id=55)),
+                    edit_message_text=AsyncMock(),
+                )
+                logger = types.SimpleNamespace(
+                    error=Mock(),
+                    info=Mock(),
+                    warning=Mock(),
+                    debug=Mock(),
+                )
+                plugin_logger = types.SimpleNamespace(say=Mock())
+                context = types.SimpleNamespace(
+                    predlojka_bot=bot,
+                    ensure_bot=Mock(return_value=bot),
+                    ai_service=types.SimpleNamespace(ask_ai=lambda prompt, name: "AI reply"),
+                    logger=logger,
+                    logger_factory=lambda *args, **kwargs: plugin_logger,
+                    events=EventBus(logger),
+                )
+
+                with patch.object(ai_handlers, "log_event"):
+                    AIPlugin.setup(context)
+                    failures = await context.events.emit(
+                        "ai.requested",
+                        user_id=7,
+                        chat_id=99,
+                        message_id=23,
+                        prompt="question",
+                        display_name="Test User",
+                    )
+
+                self.assertEqual(failures, [])
+                bot.send_message.assert_awaited_once_with(
+                    99,
+                    "Думаю... (*￣3￣)╭",
+                    reply_to_message_id=23,
+                )
+                bot.edit_message_text.assert_awaited_once_with(
+                    "AI reply",
+                    chat_id=99,
+                    message_id=55,
+                )
+
+            asyncio.run(run())
+
     def test_subscriber_failure_does_not_prevent_other_subscribers(self):
         with isolated_project_imports():
-            from core.events import EventBus, EventType
+            from core.events import EventBus
 
             async def run():
                 bus = EventBus(logging.getLogger("test.events"))
+                event_name = "post.approved"
+                bus.register_event(event_name, owner="predlojka")
                 received = []
 
                 async def failing(_event):
@@ -95,15 +153,57 @@ class EventBusTests(unittest.TestCase):
                 async def succeeding(event):
                     received.append(event.name)
 
-                bus.subscribe(EventType.POST_APPROVED, failing)
-                bus.subscribe(EventType.POST_APPROVED, succeeding)
-                failures = await bus.emit(EventType.POST_APPROVED)
+                bus.subscribe(event_name, failing)
+                bus.subscribe(event_name, succeeding)
+                failures = await bus.emit(event_name)
 
                 self.assertEqual(len(failures), 1)
                 self.assertIsInstance(failures[0], RuntimeError)
-                self.assertEqual(received, [str(EventType.POST_APPROVED)])
+                self.assertEqual(received, [event_name])
 
             asyncio.run(run())
+
+    def test_plugins_can_register_dynamic_events_without_core_event_type(self):
+        with isolated_project_imports():
+            from core.events import EventBus
+
+            async def run():
+                bus = EventBus(logging.getLogger("test.events"))
+                received = []
+
+                async def listener(event):
+                    received.append(event.payload["spell"])
+
+                bus.subscribe("alchemy.potion_brewed", listener)
+                bus.register_event(
+                    "alchemy.potion_brewed",
+                    owner="alchemy",
+                    description="Игрок сварил зелье.",
+                )
+                await bus.emit("alchemy.potion_brewed", spell="healing")
+
+                self.assertEqual(received, ["healing"])
+                self.assertEqual(
+                    bus.registered_events()[0].owner,
+                    "alchemy",
+                )
+
+            asyncio.run(run())
+
+    def test_event_name_must_be_namespaced_and_owner_cannot_be_replaced(self):
+        with isolated_project_imports():
+            from core.events import EventBus
+
+            bus = EventBus(logging.getLogger("test.events"))
+            with self.assertRaises(ValueError):
+                bus.register_event("unscoped", owner="plugin")
+
+            bus.register_event("alchemy.potion_brewed", owner="alchemy")
+            with self.assertRaises(ValueError):
+                bus.register_event("alchemy.potion_brewed", owner="another_plugin")
+
+            with self.assertRaises(ValueError):
+                asyncio.run(bus.emit("unknown.event"))
 
     def test_scheduled_album_emits_complete_approval_payload(self):
         with isolated_project_imports():
