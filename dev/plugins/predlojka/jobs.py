@@ -24,6 +24,14 @@ async def publish_due_scheduled_posts() -> None:
                 else:
                     await handlers._publish_payload(record["payload"])
                 await remove_scheduled_post(record["doc_id"])
+                await handlers._emit_post_approved(
+                    {
+                        **record["payload"],
+                        "source_user_id": record["source_user_id"],
+                        "content_type": record["content_type"],
+                        "is_question": record["is_question"],
+                    }
+                )
                 log_event(
                     "scheduled_post_published",
                     bot="predlojka",

@@ -13,6 +13,7 @@ from aiogram.filters import Command
 from core.context import TEXT
 
 from core.core_plugin.stats import log_event, log_command_usage
+from core.events import EventType
 from core.tasks import create_background_task
 from database.scheduled_posts_db import create_scheduled_post
 from database.sqlite_db import add_to_post_counter
@@ -82,6 +83,32 @@ async def _maybe_await(value):
     if inspect.isawaitable(value):
         return await value
     return value
+
+
+async def _emit_post_approved(payload: dict) -> None:
+    post_data = payload.get("post_data") or {}
+    origin = post_data.get("origin") or {}
+    source_user_id = int(payload["source_user_id"])
+    source_platform = origin.get("platform", "telegram")
+    source_chat_id = origin.get("chat_id")
+    source_message_id = origin.get("message_id")
+    media_group_id = origin.get("media_group_id")
+    origin_id = media_group_id or source_message_id
+    post_id = (
+        f"{source_platform}:{source_chat_id}:{origin_id}"
+        if source_chat_id is not None and origin_id is not None
+        else None
+    )
+    await plugin_context.events.emit(
+        EventType.POST_APPROVED,
+        user_id=source_user_id,
+        post_id=post_id,
+        content_type=payload.get("content_type", "unknown"),
+        is_question=bool(payload.get("is_question")),
+        source_platform=source_platform,
+        source_chat_id=source_chat_id,
+        source_message_id=source_message_id,
+    )
 
 
 async def _bot_call(method_name: str, *args, **kwargs):
@@ -995,6 +1022,7 @@ async def handle_question_answer_input(message):
             await safe_delete_message(admin, message.message_id)
             pending_question_answers.pop(message.from_user.id, None)
             await _bot_call("send_message", admin, "Вопрос с вашим прелестным ответом опубликован в канале! (｡•̀ᴗ-)✧")
+            await _emit_post_approved(ready_payload)
             log_event(
                 "question_approved",
                 bot="predlojka",
@@ -1265,6 +1293,7 @@ async def accept_album(call):
         chat_id=call.message.chat.id,
         metadata={"source_user_id": queue_payload["source_user_id"], "is_question": queue_payload["is_question"]},
     )
+    await _emit_post_approved({**media_payload, **queue_payload, "content_type": "album"})
 
 
 async def reject_album(call):
@@ -1350,6 +1379,7 @@ async def sender(call):
             chat_id=call.message.chat.id,
             metadata={"source_user_id": payload["source_user_id"], "content_type": payload["content_type"]},
         )
+        await _emit_post_approved(payload)
         logger.info("Пост опубликован")
     except Exception as error:
         moderation_queue[call.message.message_id] = payload

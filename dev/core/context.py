@@ -9,6 +9,8 @@ from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 from apscheduler.schedulers.background import BackgroundScheduler
 
+from core.events import EventBus
+
 
 def TEXT(*keys, **kwargs):
     from core.core_plugin.dialogue_loader import TEXT as get_text
@@ -63,6 +65,7 @@ class AppContext:
         self.ai_service = ai_service
         self.telegram_admin_target = telegram_admin_target
         self.telegram_runtimes: dict[str, BotRuntime] = {}
+        self.events = EventBus(logger.getChild("events"))
         self.logger_factory = self._make_logger_factory()
 
         self.predlojka_bot: Bot | None = None

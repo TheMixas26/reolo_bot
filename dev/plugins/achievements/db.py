@@ -40,19 +40,21 @@ async def update_achievement(achievement_code: str, name: str | None = None, des
         await execute("UPDATE achievements SET conditions = $1 WHERE code = $2", conditions, achievement_code)
 
 
-async def grant_achievement(user_id: int, achievement_code: str) -> None:
+async def grant_achievement(user_id: int, achievement_code: str) -> bool:
     achievement = await fetchrow("SELECT id FROM achievements WHERE code = $1", achievement_code)
     if achievement is None:
         raise ValueError(f"Achievement with code '{achievement_code}' does not exist.")
-    await execute(
+    row = await fetchrow(
         """
         INSERT INTO user_achievements(user_id, achievement_id, obtained_at)
         VALUES ($1, $2, EXTRACT(EPOCH FROM NOW())::BIGINT)
         ON CONFLICT(user_id, achievement_id) DO NOTHING
+        RETURNING user_id
         """,
         user_id,
         achievement["id"],
     )
+    return row is not None
 
 
 async def revoke_achievement(user_id: int, achievement_code: str) -> None:

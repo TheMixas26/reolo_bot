@@ -4,11 +4,27 @@ from pathlib import Path
 
 from core.core_plugin.stats import log_event
 from core.context import TEXT
+from core.events import Event
 from database.sqlite_db import user_exists
-from .db import get_balance, set_balance
-from settings import BANK_TRANSFER_COMMISSION, CURRENCY_NAME_GENITIVE
+from .db import add_balance, get_balance, set_balance
+from settings import BANK_TRANSFER_COMMISSION, CURRENCY_NAME_GENITIVE, POST_REWARD_PER_APPROVED_POST
 
 CURRENCY_INFO_PATH = Path("dev/varibles/currency_info.txt")
+
+
+async def reward_approved_post(event: Event) -> None:
+    user_id = int(event.payload["user_id"])
+    new_balance = await add_balance(user_id, POST_REWARD_PER_APPROVED_POST)
+    log_event(
+        "approved_post_reward_granted",
+        bot="bank",
+        user_id=user_id,
+        metadata={
+            "reward": POST_REWARD_PER_APPROVED_POST,
+            "balance": new_balance,
+            "post_id": event.payload.get("post_id"),
+        },
+    )
 
 
 class DiceHistoryError(Exception):
