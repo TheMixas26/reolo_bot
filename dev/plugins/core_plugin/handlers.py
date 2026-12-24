@@ -3,6 +3,7 @@ from html import escape
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.types import FSInputFile, Message
+from core.context import AppContext
 
 try:
     from aiogram.types import ChatMemberUpdated
@@ -41,7 +42,7 @@ def format_farewell_name(event: ChatMemberUpdated) -> str:
     return escape(name)
 
 
-def register_handlers(context) -> Router:
+def register_handlers(context: AppContext) -> Router:
     router = Router(name="core-plugin")
     logger = context.logger
 
@@ -116,5 +117,32 @@ def register_handlers(context) -> Router:
         log_command_usage("predlojka", "plugins", message)
         text = await render_summary()
         await message.reply(text)
+
+
+    @router.message(Command("terms"))
+    async def terms_command(message: Message):
+        log_command_usage("predlojka", "terms", message)
+        try:
+            caption = TEXT("terms")
+            await message.reply_document(
+                FSInputFile("EULA.md"),
+                caption=caption,
+            )
+        except Exception as e:
+            logger.error(e)
+            await message.reply(text=TEXT("err", "terms_sending"))
+
+    @router.message(Command("privacy"))
+    async def privacy_command(message: Message):
+        log_command_usage("predlojka", "privacy", message)
+        try:
+            caption = TEXT("privacy")
+            await message.reply_document(
+                FSInputFile("PRIVACY.md"),
+                caption=caption,
+            )
+        except Exception as e:
+            logger.error(e)
+            await message.reply(text=TEXT("err", "privacy_sending"))
 
     return router
