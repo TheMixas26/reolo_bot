@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import asyncio
 import types
 import unittest
+from unittest.mock import AsyncMock, Mock, patch
 
 from tests.support import FakeBot, isolated_project_imports
 
 
 def _make_context(bot: FakeBot):
+    from core.posting import PostPublisher
+
     return types.SimpleNamespace(
         predlojka_bot=bot,
         tg_adapter=types.SimpleNamespace(),
@@ -21,12 +25,54 @@ def _make_context(bot: FakeBot):
             ),
             app=types.SimpleNamespace(hibernation=False),
         ),
-        post_publisher=types.SimpleNamespace(),
+        post_publisher=PostPublisher(),
         telegram_admin_target=types.SimpleNamespace(),
     )
 
 
 class PredlojkaPluginTests(unittest.TestCase):
+    def test_plugin_subscribes_to_shared_platform_message_event(self):
+        with isolated_project_imports():
+            from core.events import EventBus
+
+            plugin_module = __import__(
+                "plugins.predlojka.plugin",
+                fromlist=["PredlojkaPlugin"],
+            )
+            events = EventBus()
+            events.register_event(
+                "platform.message_received",
+                owner="core",
+            )
+            context = types.SimpleNamespace(
+                events=events,
+                ensure_bot=Mock(return_value=FakeBot()),
+                logger_factory=lambda *args, **kwargs: types.SimpleNamespace(
+                    say=Mock()
+                ),
+            )
+
+            with patch.object(
+                plugin_module.PredlojkaPlugin,
+                "register_jobs",
+            ), patch.object(
+                plugin_module.PredlojkaPlugin,
+                "register_handlers",
+            ), patch.object(
+                plugin_module,
+                "handle_platform_message_received",
+                new_callable=AsyncMock,
+            ) as handler:
+                plugin_module.PredlojkaPlugin.setup(context)
+                asyncio.run(
+                    events.emit(
+                        "platform.message_received",
+                        post=object(),
+                    )
+                )
+
+            handler.assert_awaited_once()
+
     def test_register_handlers_uses_context_bot_and_runtime(self):
         with isolated_project_imports():
             handlers_module = __import__("plugins.predlojka.handlers", fromlist=["register_handlers"])

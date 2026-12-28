@@ -18,7 +18,7 @@
 - перед запуском ботов выполняет `python -m pytest -q`;
 - запускает планировщик фоновых задач;
 - запускает основного, банкового и RPG-ботов как параллельные polling-задачи одного asyncio-приложения;
-- VK-listener в текущем `enabled_plugins` отключён.
+- VK-listener подключается автоматически, если `[vk].enabled = true`.
 
 ## Структура каталогов
 
@@ -90,15 +90,15 @@ texts.json     текстовые шаблоны
 
 ## Публикация
 
-Публикация вынесена в `dev/posting/`.
-
-- `models.py` описывает посты, платформы и цели публикации;
-- `services.py` содержит `PostPublisher`;
-- `runtime.py` собирает адаптеры из настроек `AppContext`, загруженных `dev/config.py` из `dev/config.toml`;
-- `adapters/telegram.py` публикует в Telegram;
-- `adapters/vk.py` публикует во VK.
-
-По умолчанию активен Telegram. VK добавляется, если в конфиге есть `VK_TOKEN` и один из идентификаторов назначения: `VK_OWNER_ID` или `VK_GROUP_ID`.
+Общая модель поста и `PostPublisher` находятся в
+`dev/core/posting.py`. Плагины платформ регистрируют адаптеры и адреса назначения
+в `AppContext.post_publisher`; для входящих сообщений используется событие
+`platform.message_received`. Telegram-публикации обслуживаются
+`dev/plugins/predlojka/platform_adapters.py`; VK API и wall публикации —
+`dev/plugins/vk/adapter.py`, а его listener управляется жизненным циклом
+`AppContext`. Плагины не импортируют обработчики друг друга. Цель по умолчанию
+выбирается по платформе источника: Telegram-канал или стена VK-сообщества.
+Ответы на личные сообщения используют платформу и чат из `PostOrigin`.
 
 ## Основные данные
 

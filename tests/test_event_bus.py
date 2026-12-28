@@ -38,6 +38,32 @@ class EventBusTests(unittest.TestCase):
 
             asyncio.run(run())
 
+    def test_emitted_events_returns_history_in_emission_order(self):
+        with isolated_project_imports():
+            from core.events import EventBus
+
+            async def run():
+                bus = EventBus(logging.getLogger("test.events"))
+                bus.register_event("post.approved", owner="predlojka")
+                bus.register_event("ai.requested", owner="ai")
+
+                self.assertEqual(bus.emitted_events(), ())
+
+                await bus.emit("post.approved", user_id=42)
+                await bus.emit("ai.requested", prompt="hello")
+
+                events = bus.emitted_events()
+                self.assertIsInstance(events, tuple)
+                self.assertEqual(
+                    [(event.name, dict(event.payload)) for event in events],
+                    [
+                        ("post.approved", {"user_id": 42}),
+                        ("ai.requested", {"prompt": "hello"}),
+                    ],
+                )
+
+            asyncio.run(run())
+
     def test_bank_and_achievements_subscribe_to_approved_post(self):
         with isolated_project_imports():
             from core.events import EventBus

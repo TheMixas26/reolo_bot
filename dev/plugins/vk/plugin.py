@@ -1,5 +1,6 @@
-from threading import Thread
-from .handlers import run_vk_listener
+from .adapter import VKAdapter, VKPostAdapter
+from .service import register_services
+from core.posting import Platform, PostTarget
 from core.manifest import PluginManifest, register_manifest
 
 MANIFEST = register_manifest(PluginManifest(
@@ -17,14 +18,28 @@ MANIFEST = register_manifest(PluginManifest(
     ))
 
 class VKPlugin:
-    
+
     @staticmethod
     def setup(context):
+        config = context.config.vk
+        if not config.enabled:
+            return
+
+        client = VKAdapter(
+            token=config.token,
+            group_id=config.group_id,
+            api_version=config.api_version,
+        )
+        context.post_publisher.register_adapter(
+            Platform.VK,
+            VKPostAdapter(client),
+            default_target=PostTarget(
+                platform=Platform.VK,
+                destination_id=-abs(config.group_id),
+                name="VK community wall",
+            ),
+        )
+        register_services(context, client)
         logger = context.logger_factory("VK", persona="Варя")
         logger.say("Присоединяю ВКонтакте...")
-        
-        # Запускаем в отдельном потоке, т.к. run_vk_listener — блокирующий while True
-        t_vk = Thread(target=run_vk_listener, args=(context,), daemon=True)
-        t_vk.start()
-        
-        logger.say("VK слушатель запущен в фоновом потоке")
+        logger.say("VK-адаптер зарегистрирован.")

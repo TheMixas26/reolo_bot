@@ -21,7 +21,7 @@ After receiving the message, the bot:
 - sends a preview to the administrator;
 - provides buttons for publication, rejection, saving as a draft and scheduling.
 
-Publishing goes through `PostPublisher`: by default the post is sent to the Telegram channel, and when the VK adapter is configured it is also published to VK.
+Publishing goes through the shared `PostPublisher`: Telegram submissions go to the configured Telegram channel, while VK submissions go to the configured VK community wall. Replies to direct messages are routed back to the source platform and chat.
 
 ## Tags
 

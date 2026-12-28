@@ -3,13 +3,14 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from logging import Logger
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 from apscheduler.schedulers.background import BackgroundScheduler
 
 from core.events import EventBus
+from core.posting import PostPublisher
 
 
 def TEXT(*keys, **kwargs):
@@ -65,6 +66,14 @@ class AppContext:
         self.telegram_admin_target = telegram_admin_target
         self.telegram_runtimes: dict[str, BotRuntime] = {}
         self.events = EventBus(logger.getChild("events"))
+        self.events.register_event(
+            "platform.message_received",
+            owner="core",
+            description="A platform plugin received a user message.",
+        )
+        self.post_publisher = PostPublisher()
+        self._background_services: list[Callable[[], Awaitable[None]]] = []
+        self._service_shutdowns: list[Callable[[], None]] = []
         self.logger_factory = self._make_logger_factory()
 
         self.predlojka_bot: Bot | None = None
@@ -127,10 +136,20 @@ class AppContext:
     def dispatcher(self, bot_name: str) -> Dispatcher:
         return self.telegram_runtimes[bot_name].dispatcher
 
-    async def start_telegram_bots(self) -> None:
+    def register_background_service(
+        self,
+        service: Callable[[], Awaitable[None]],
+        *,
+        shutdown: Callable[[], None] | None = None,
+    ) -> None:
+        self._background_services.append(service)
+        if shutdown is not None:
+            self._service_shutdowns.append(shutdown)
+
+    async def start(self) -> None:
         from plugins.core_plugin.stats import log_event
 
-        if not self.telegram_runtimes:
+        if not self.telegram_runtimes and not self._background_services:
             self.logger.warning("Нет зарегистрированных Telegram-ботов для запуска.")
             return
 
@@ -168,10 +187,16 @@ class AppContext:
                     await asyncio.sleep(restart_delay)
                     restart_delay = min(restart_delay * 1.5, 60.0)
 
-        await asyncio.gather(*(_start(runtime) for runtime in self.telegram_runtimes.values()))
+        tasks = [
+            *(_start(runtime) for runtime in self.telegram_runtimes.values()),
+            *(service() for service in self._background_services),
+        ]
+        await asyncio.gather(*tasks)
 
-    async def close_telegram_bots(self) -> None:
+    async def close(self) -> None:
         await cancel_background_tasks()
+        for shutdown in reversed(self._service_shutdowns):
+            shutdown()
         for runtime in self.telegram_runtimes.values():
             result = runtime.bot.session.close()
             if hasattr(result, "__await__"):

@@ -6,7 +6,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, call, patch
+from unittest.mock import AsyncMock, patch
 
 from tests.support import isolated_project_imports
 
@@ -69,23 +69,11 @@ class BankServiceTests(unittest.TestCase):
                 bot=types.SimpleNamespace(send_message=AsyncMock()),
             )
 
-            async def fake_get_balance(user_id):
-                balances = {8: 100.0, 42: 50.0}
-                return balances[user_id]
-
-            with patch.object(service, "user_exists", AsyncMock(return_value=True)), \
-                 patch.object(service, "get_balance", side_effect=fake_get_balance), \
-                 patch.object(service, "set_balance", AsyncMock()) as set_balance_mock, \
+            with patch.object(service, "transfer_balance", AsyncMock(return_value="completed")) as transfer_mock, \
                  patch.object(service, "log_event") as log_event_mock:
                 asyncio.run(service.get_money(message, 100))
 
-            self.assertEqual(
-                set_balance_mock.await_args_list,
-                [
-                    call(42, 148.0),
-                    call(8, 0.0),
-                ],
-            )
+            transfer_mock.assert_awaited_once_with(8, 42, 100, 98.0)
             message.answer.assert_awaited_once_with(service.TEXT("transfer_success"))
             message.bot.send_message.assert_awaited_once_with(42, service.TEXT("notification", "transfer"))
             self.assertEqual(log_event_mock.call_count, 1)
@@ -101,13 +89,10 @@ class BankServiceTests(unittest.TestCase):
                 bot=types.SimpleNamespace(send_message=AsyncMock()),
             )
 
-            with patch.object(service, "user_exists", AsyncMock(return_value=True)), \
-                 patch.object(service, "get_balance", AsyncMock()) as get_balance_mock, \
-                 patch.object(service, "set_balance", AsyncMock()) as set_balance_mock:
+            with patch.object(service, "transfer_balance", AsyncMock()) as transfer_mock:
                 asyncio.run(service.get_money(message, 50))
 
-            get_balance_mock.assert_not_called()
-            set_balance_mock.assert_not_called()
+            transfer_mock.assert_not_awaited()
             message.answer.assert_awaited_once_with(service.TEXT("err", "not_id"))
 
     def test_send_money_confirms_transfer_and_logs_init(self):
@@ -156,11 +141,31 @@ class BankServiceTests(unittest.TestCase):
                 bot=types.SimpleNamespace(send_message=AsyncMock()),
             )
 
-            with patch.object(service, "user_exists", AsyncMock(return_value=False)), \
-                 patch.object(service, "get_balance", AsyncMock()) as get_balance_mock, \
-                 patch.object(service, "set_balance", AsyncMock()) as set_balance_mock:
+            with patch.object(service, "transfer_balance", AsyncMock(return_value="account_missing")) as transfer_mock:
                 asyncio.run(service.get_money(message, 20))
 
-            get_balance_mock.assert_not_called()
-            set_balance_mock.assert_not_called()
+            transfer_mock.assert_awaited_once_with(8, 55, 20, 19.6)
             message.answer.assert_awaited_once_with(service.TEXT("err", "no_bank_account"))
+
+    def test_get_money_rejects_insufficient_funds_without_notifying_receiver(self):
+        with isolated_project_imports():
+            service = __import__("plugins.bank.service", fromlist=["get_money"])
+            message = types.SimpleNamespace(
+                text="42",
+                from_user=types.SimpleNamespace(id=8),
+                chat=types.SimpleNamespace(id=99),
+                answer=AsyncMock(),
+                bot=types.SimpleNamespace(send_message=AsyncMock()),
+            )
+
+            with patch.object(
+                service,
+                "transfer_balance",
+                AsyncMock(return_value="insufficient_funds"),
+            ) as transfer_mock, patch.object(service, "log_event") as log_event_mock:
+                asyncio.run(service.get_money(message, 100))
+
+            transfer_mock.assert_awaited_once()
+            message.answer.assert_awaited_once_with(service.TEXT("err", "not_enought_money"))
+            message.bot.send_message.assert_not_awaited()
+            log_event_mock.assert_not_called()

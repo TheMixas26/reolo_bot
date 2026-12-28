@@ -14,9 +14,21 @@ from core.context import TEXT
 
 from plugins.core_plugin.stats import log_event, log_command_usage
 from core.tasks import create_background_task
+from core.events import Event
+from core.posting import (
+    Platform,
+    Post,
+    PostOrigin,
+    PostPublisher,
+    PostTarget,
+    PublishOutcome,
+    PublishResult,
+    reply_target_for_origin,
+)
 from database.scheduled_posts_db import create_scheduled_post
 from database.sqlite_db import add_to_post_counter
-from .classes import Post, PublishResult, MediaAttachment, MediaType, Platform, Post, PostAuthor, PostOrigin, PostTarget, PublishResult, PostFormatter
+from .classes import PostFormatter, PostParser
+from .platform_adapters import TelegramPostAdapter
 from .service import thx_for_message
 from database.scheduled_posts_db import list_scheduled_posts
 
@@ -62,6 +74,7 @@ pending_scheduled_publications: dict[int, dict] = {}
 
 
 telegram_admin_target = None
+post_publisher: PostPublisher | None = None
 admin = None
 predlojka_bot = None
 channel = None
@@ -117,12 +130,8 @@ async def _bot_call(method_name: str, *args, **kwargs):
     return await _maybe_await(getattr(predlojka_bot, method_name)(*args, **kwargs))
 
 
-async def _sender_call(sender, method_name: str, *args, **kwargs):
-    return await _maybe_await(getattr(sender, method_name)(*args, **kwargs))
-
-
 def _configure_runtime(context) -> None:
-    global plugin_context, predlojka_bot, telegram_admin_target
+    global plugin_context, predlojka_bot, telegram_admin_target, post_publisher
     global admin, channel, channel_red, chat_mishas_den, backup_chat, HIBERNATION
 
     plugin_context = context
@@ -135,15 +144,39 @@ def _configure_runtime(context) -> None:
     backup_chat = context.config.ids.backup_chat
     HIBERNATION = context.config.app.hibernation
     predlojka_service.configure(context)
+    post_publisher = context.post_publisher
+    post_publisher.register_adapter(
+        Platform.TELEGRAM,
+        TelegramPostAdapter(predlojka_bot),
+        default_target=PostTarget(
+            platform=Platform.TELEGRAM,
+            destination_id=channel,
+            name="Telegram channel",
+        ),
+    )
+
+
+def _ensure_post_target(post: Post) -> None:
+    if post.targets:
+        return
+    if post_publisher is None:
+        raise RuntimeError("The post publisher has not been configured.")
+    target = post_publisher.default_target_for(post.origin.platform)
+    if target is None:
+        raise RuntimeError(
+            f"No publishing destination configured for {post.origin.platform.value}."
+        )
+    post.targets.append(target)
 
 
 
 
 
 async def _send_hibernation_message(chat_id: int, *, reply_to_message_id: int | None = None) -> None:
-    await _bot_call(
-        "send_message",
-        chat_id,
+    if post_publisher is None:
+        raise RuntimeError("The post publisher has not been configured.")
+    await post_publisher.send_message(
+        PostTarget(Platform.TELEGRAM, chat_id, "Telegram source chat"),
         TEXT("hibernation_message"),
         reply_to_message_id=reply_to_message_id,
     )
@@ -152,90 +185,40 @@ async def _send_hibernation_message(chat_id: int, *, reply_to_message_id: int | 
 
 
 async def publish_post(
-        target,
-        post: Post,
-        rendered_text: str,
-        *,
-        disable_notification: bool = False,
-        parse_mode: str | None = None,
-    ):
-        message_ids: list[int | str] = []
-        # Публикация может вызываться как с int (id канала), так и с PostTarget.
-        # Приводим цель к id один раз, иначе медиа-ветки падают на int.destination_id.
-        destination_id = target if isinstance(target, int) else target.destination_id
-        effective_text, effective_parse_mode = predlojka_service._resolve_rendered_text(post, rendered_text, parse_mode)
+    target: PostTarget | int | str | None,
+    post: Post,
+    rendered_text: str,
+    *,
+    disable_notification: bool = False,
+    parse_mode: str | None = None,
+) -> PublishResult | PublishOutcome:
+    if post_publisher is None:
+        raise RuntimeError("The post publisher has not been configured.")
 
-        if post.is_album:
-            media = predlojka_service._build_album_media(post, effective_text, effective_parse_mode)
-            if not media:
-                response = await _bot_call(
-                    "send_message",
-                    destination_id,
-                    effective_text,
-                    disable_notification=disable_notification,
-                    parse_mode=effective_parse_mode,
-                )
-                return PublishResult(target_id=destination_id, message_ids=[response.message_id], raw_response=response)
-            response = await _bot_call("send_media_group", destination_id, media)
-            message_ids.extend(item.message_id for item in response)
-            return PublishResult(target_id=destination_id, message_ids=message_ids, raw_response=response)
-
-        if not post.attachments:
-            response = await _bot_call(
-                "send_message",
-                destination_id,
-                effective_text,
-                disable_notification=disable_notification,
-                parse_mode=effective_parse_mode,
+    targets = None
+    if target is not None:
+        targets = [
+            target
+            if isinstance(target, PostTarget)
+            else PostTarget(
+                platform=Platform.TELEGRAM,
+                destination_id=target,
+                name="Telegram destination",
             )
-            return PublishResult(target_id=destination_id, message_ids=[response.message_id], raw_response=response)
+        ]
 
-        attachment = post.attachments[0]
-        file_id = predlojka_service._resolve_telegram_reference(attachment)
-        if not file_id:
-            response = await _bot_call(
-                "send_message",
-                destination_id,
-                effective_text,
-                disable_notification=disable_notification,
-                parse_mode=effective_parse_mode,
-            )
-            return PublishResult(target_id=destination_id, message_ids=[response.message_id], raw_response=response)
-
-        if attachment.media_type == MediaType.STICKER:
-            sticker_message = await _bot_call("send_sticker", destination_id, file_id, disable_notification=disable_notification)
-            message_ids.append(sticker_message.message_id)
-            if effective_text:
-                text_message = await _bot_call(
-                    "send_message",
-                    destination_id,
-                    effective_text,
-                    disable_notification=disable_notification,
-                    parse_mode=effective_parse_mode,
-                )
-                message_ids.append(text_message.message_id)
-                return PublishResult(target_id=destination_id, message_ids=message_ids, raw_response=[sticker_message, text_message])
-            return PublishResult(target_id=destination_id, message_ids=message_ids, raw_response=sticker_message)
-
-        sender_map = {
-            MediaType.PHOTO: predlojka_bot.send_photo,
-            MediaType.VIDEO: predlojka_bot.send_video,
-            MediaType.DOCUMENT: predlojka_bot.send_document,
-            MediaType.AUDIO: predlojka_bot.send_audio,
-            MediaType.VOICE: predlojka_bot.send_voice,
-        }
-        sender = sender_map.get(attachment.media_type)
-        if sender is None:
-            raise ValueError(f"Неподдерживаемый тип публикации в Telegram: {attachment.media_type.value}")
-
-        response = await _maybe_await(sender(
-            destination_id,
-            file_id,
-            caption=effective_text or None,
-            disable_notification=disable_notification,
-            parse_mode=effective_parse_mode,
-        ))
-        return PublishResult(target_id=destination_id, message_ids=[response.message_id], raw_response=response)
+    outcome = await post_publisher.publish_post(
+        post,
+        rendered_text=rendered_text,
+        targets=targets,
+        disable_notification=disable_notification,
+        parse_mode=parse_mode,
+    )
+    if outcome.errors:
+        await _notify_publish_warnings(outcome.errors)
+    if len(outcome.results) == 1 and not outcome.errors:
+        return next(iter(outcome.results.values()))
+    return outcome
 
 
 
@@ -269,8 +252,13 @@ async def _acknowledge_submission(message, content: SubmissionContent, user_name
     else:
         text = thx_for_message(user_name, mes_type="?" if content.is_question else "!")
 
-    sender = getattr(plugin_context, "tg_adapter", None) or predlojka_bot
-    await _sender_call(sender, "send_message", message.chat.id, text, reply_markup=q)
+    if post_publisher is None:
+        raise RuntimeError("The post publisher has not been configured.")
+    await post_publisher.send_message(
+        PostTarget(Platform.TELEGRAM, message.chat.id, "Telegram source chat"),
+        text,
+        reply_markup=q,
+    )
     await _maybe_send_advice(message, content)
 
 
@@ -378,6 +366,9 @@ async def _store_special_route(message, content: SubmissionContent) -> None:
             "author_name": user_name,
             "is_anonymous": content.is_anonymous,
             "content_type": message.content_type,
+            "post_data": _serialize_post(
+                _build_platform_post_from_message(message, content)
+            ),
         }
     else:
         await _bot_call(
@@ -436,6 +427,9 @@ async def _store_special_route_album(items: list, content: SubmissionContent) ->
             "is_anonymous": content.is_anonymous,
             "content_type": "album",
             "preview_ids": preview_ids,
+            "post_data": _serialize_post(
+                _build_platform_post_from_album(items, content)
+            ),
         }
     else:
         await _bot_call("send_message", admin, summary, reply_to_message_id=preview_ids[0] if preview_ids else None)
@@ -550,6 +544,7 @@ async def _send_admin_preview(message, content: SubmissionContent, publish_text:
     admin_message = None
     markup = _build_moderation_markup(is_question=content.is_question)
     platform_post = _build_platform_post_from_message(message, content)
+    _ensure_post_target(platform_post)
     preview_caption = publish_text or _compose_publish_text(content, _display_name(message.from_user))
     preview_formatted_text = PostFormatter.compose_publish_html(platform_post) if platform_post.text_parse_mode == "HTML" else preview_caption
     preview_parse_mode = "HTML" if platform_post.text_parse_mode == "HTML" else None
@@ -623,12 +618,26 @@ async def _send_admin_preview(message, content: SubmissionContent, publish_text:
 
 
 async def _send_external_admin_preview(post: Post) -> None:
+    _ensure_post_target(post)
     preview_text = PostFormatter.compose_publish_text(post)
-    preview_result = await publish_post(telegram_admin_target, post, preview_text)
+    telegram_media_available = all(
+        attachment.get_reference(Platform.TELEGRAM)
+        for attachment in post.attachments
+    )
+    preview_message_ids: list[int] = []
+    preview_summary = _preview_title_for_post(post)
+    if telegram_media_available:
+        preview_result = await publish_post(telegram_admin_target, post, preview_text)
+        preview_message_ids = [int(message_id) for message_id in preview_result.message_ids]
+    else:
+        preview_summary += (
+            f"\n\n{preview_text}\n\n"
+            f"Медиафайлы доступны только на платформе {post.origin.platform.value}."
+        )
     control_message = await _bot_call(
         "send_message",
         admin,
-        _preview_title_for_post(post),
+        preview_summary,
         reply_markup=_build_moderation_markup(is_question=post.is_question),
     )
     moderation_queue[control_message.message_id] = {
@@ -637,7 +646,7 @@ async def _send_external_admin_preview(post: Post) -> None:
         "file_id": None,
         "is_question": post.is_question,
         "helper_message_id": None,
-        "preview_message_ids": [int(message_id) for message_id in preview_result.message_ids],
+        "preview_message_ids": preview_message_ids,
         "source_user_id": storage_user_id_for_post(post),
         "question_text": post.text,
         "public_tags": list(post.public_tags),
@@ -668,7 +677,7 @@ async def _publish_payload(payload: dict) -> None:
     if post_data:
         try:
             await publish_post(
-                target=channel,
+                target=None,
                 post=_deserialize_post(post_data),
                 rendered_text=publish_text,
                 disable_notification=True,
@@ -736,7 +745,7 @@ async def _publish_album_payload(payload: dict) -> None:
         # publish_post сам бросает исключение при ошибке; PublishResult
         # не содержит накопителя ошибок.
         await publish_post(
-            target=channel,
+            target=None,
             post=_deserialize_post(post_data),
             rendered_text=payload.get("publish_text", ""),
             disable_notification=True,
@@ -911,8 +920,15 @@ async def handle_schedule_datetime_input(message):
         return
 
     try:
+        scheduled_payload = dict(pending["storage_payload"])
+        post_data = scheduled_payload.get("post_data")
+        if isinstance(post_data, dict):
+            scheduled_payload["post_data"] = {
+                **post_data,
+                "publish_at": publish_at.isoformat(),
+            }
         record_id = await create_scheduled_post(
-            payload=pending["storage_payload"],
+            payload=scheduled_payload,
             content_type=pending["content_type"],
             publish_at=publish_at,
             is_question=pending["is_question"],
@@ -1083,6 +1099,27 @@ async def _request_direct_message_answer(call, payload: dict) -> None:
     await _bot_call("answer_callback_query", call.id, "Жду ответ для отправки в ЛС.")
 
 
+def _direct_message_target(payload: dict) -> PostTarget:
+    post_data = payload.get("post_data") or {}
+    origin = post_data.get("origin") or {}
+    if origin.get("platform") and origin.get("chat_id") is not None:
+        return reply_target_for_origin(
+            PostOrigin(
+                platform=Platform(origin["platform"]),
+                chat_id=origin["chat_id"],
+                user_id=origin.get("user_id", ""),
+                message_id=origin.get("message_id"),
+                media_group_id=origin.get("media_group_id"),
+            )
+        )
+
+    return PostTarget(
+        platform=Platform.TELEGRAM,
+        destination_id=payload["source_user_id"],
+        name="Telegram source user",
+    )
+
+
 async def handle_direct_message_answer_input(message):
     pending = pending_direct_message_answers.get(message.from_user.id)
     if pending is None:
@@ -1104,9 +1141,10 @@ async def handle_direct_message_answer_input(message):
     control_message_id = pending["control_message_id"]
 
     try:
-        await _bot_call(
-            "send_message",
-            payload["source_user_id"],
+        if post_publisher is None:
+            raise RuntimeError("The post publisher has not been configured.")
+        await post_publisher.send_message(
+            _direct_message_target(payload),
             "Ответ администрации:\n\n" + answer_text,
         )
         pending_direct_message_answers.pop(message.from_user.id, None)
@@ -1228,6 +1266,7 @@ async def process_media_group_for_moderation(media_group_id: str) -> None:
         user_name = _display_name(user)
         publish_caption = _compose_publish_text(content, user_name)
         platform_post = _build_platform_post_from_album(items, content)
+        _ensure_post_target(platform_post)
         serialized_media = _serialize_album_media(items, publish_caption)
         media = _deserialize_album_media(serialized_media)
 
@@ -1510,12 +1549,104 @@ async def show_scheduled_posts(message: Message):
 
     await _maybe_await(message.reply("\n".join(lines), parse_mode="Markdown"))
 
+
+async def _acknowledge_external_post(post: Post, *, route: str = "post") -> None:
+    if post_publisher is None:
+        raise RuntimeError("The post publisher has not been configured.")
+    message_type = route
+    if route == "post":
+        message_type = "?" if post.is_question else "!"
+    await post_publisher.send_message(
+        reply_target_for_origin(post.origin),
+        thx_for_message(post.author.display_name, mes_type=message_type),
+    )
+
+
+async def handle_platform_message_received(event: Event) -> None:
+    post = event.payload.get("post")
+    if not isinstance(post, Post):
+        raise TypeError("platform.message_received requires a Post instance.")
+
+    parsed = PostParser.parse_submission_text(post.text)
+    if parsed.ignore_reaction:
+        return
+
+    post.text = parsed.clean_text
+    post.public_tags = parsed.public_tags
+    post.is_anonymous = parsed.is_anonymous
+    post.is_question = parsed.is_question
+    post.wants_ai = parsed.wants_ai
+    reply_target = reply_target_for_origin(post.origin)
+
+    if HIBERNATION:
+        if post_publisher is None:
+            raise RuntimeError("The post publisher has not been configured.")
+        await post_publisher.send_message(
+            reply_target,
+            TEXT("hibernation_message"),
+        )
+        return
+
+    if parsed.route == "message":
+        await _submit_external_message_async(
+            post,
+            acknowledge_callback=lambda item: _acknowledge_external_post(
+                item,
+                route="message",
+            ),
+        )
+        return
+
+    if parsed.route in {"event", "report"}:
+        if post_publisher is None:
+            raise RuntimeError("The post publisher has not been configured.")
+        route_name = "VK" if post.origin.platform == Platform.VK else post.origin.platform.value
+        route_message = (
+            f"Тег #{parsed.route} пока не поддерживается для {route_name}. "
+            "Попробуйте отправить сообщение в Telegram."
+        )
+        await post_publisher.send_message(reply_target, route_message)
+        return
+
+    if parsed.wants_ai:
+        if plugin_context is None or plugin_context.ai_service is None:
+            response_text = "AI сейчас не подключён. Попробуй чуть позже."
+        else:
+            try:
+                response_text = await asyncio.to_thread(
+                    plugin_context.ai_service.ask_ai,
+                    post.text,
+                    post.author.display_name,
+                )
+            except Exception:
+                logger.exception("AI request failed for %s submission.", post.origin.platform.value)
+                response_text = "Извините, не получилось обработать запрос. Попробуйте позже."
+        if post_publisher is None:
+            raise RuntimeError("The post publisher has not been configured.")
+        await post_publisher.send_message(reply_target, response_text)
+        return
+
+    if not post.text and not post.attachments:
+        if post_publisher is None:
+            raise RuntimeError("The post publisher has not been configured.")
+        await post_publisher.send_message(
+            reply_target,
+            "Пока что я умею принимать текст и поддерживаемые медиафайлы.",
+        )
+        return
+
+    await _submit_external_post_async(
+        post,
+        acknowledge_callback=_acknowledge_external_post,
+    )
+
+
 async def _submit_external_post_async(post: Post, *, acknowledge_callback=None) -> None:
     storage_user_id = await ensure_post_author_exists(post)
     await add_to_post_counter(storage_user_id)
 
     if acknowledge_callback is not None:
-        acknowledge_callback(post)
+        await _maybe_await(acknowledge_callback(post))
 
     await _send_external_admin_preview(post)
     log_event(
@@ -1533,16 +1664,35 @@ async def _submit_external_post_async(post: Post, *, acknowledge_callback=None) 
     logger.info(f"Получена запись для модерации: {post.content_type_label} ({post.origin.platform.value})")
 
 
-def submit_external_post(post: Post, *, acknowledge_callback=None) -> None:
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        asyncio.run(_submit_external_post_async(post, acknowledge_callback=acknowledge_callback))
-        return
-    create_background_task(
-        _submit_external_post_async(post, acknowledge_callback=acknowledge_callback),
-        name="submit-external-post",
-        logger=logger,
+async def _submit_external_message_async(post: Post, *, acknowledge_callback=None) -> None:
+    storage_user_id = await ensure_post_author_exists(post)
+    if acknowledge_callback is not None:
+        await _maybe_await(acknowledge_callback(post))
+
+    control_message = await _bot_call(
+        "send_message",
+        admin,
+        f"Новое сообщение от {post.author.display_name} ({post.origin.platform.value})\n\n"
+        f"{PostFormatter.compose_publish_text(post)}",
+        reply_markup=_build_direct_message_markup(),
+    )
+    direct_message_queue[control_message.message_id] = {
+        "source_user_id": storage_user_id,
+        "author_name": post.author.display_name,
+        "is_anonymous": post.is_anonymous,
+        "content_type": post.content_type_label,
+        "post_data": _serialize_post(post),
+    }
+    log_event(
+        "message_submitted",
+        bot="predlojka",
+        user_id=storage_user_id,
+        chat_id=int(post.origin.chat_id),
+        metadata={
+            "source_platform": post.origin.platform.value,
+            "content_type": post.content_type_label,
+            "anonymous": post.is_anonymous,
+        },
     )
 
 

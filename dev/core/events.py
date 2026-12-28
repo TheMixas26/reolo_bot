@@ -24,13 +24,15 @@ class EventDefinition:
 EventHandler = Callable[[Event], Awaitable[None] | None]
 _EVENT_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
 
-
+# TODO: подумать, надо ли мне в проекте ещё CommandBus и QueryBus, при неоюходимости - разработать
+# TODO: пока что метим на... не знаю, 1.3, 1.4?.. Или в одном обновлении с веб-панелью...
 class EventBus:
     """Доставляет события всем подписчикам параллельно."""
 
     def __init__(self, logger: logging.Logger | None = None) -> None:
         self._definitions: dict[str, EventDefinition] = {}
         self._handlers: dict[str, list[EventHandler]] = {}
+        self._event_history: list[Event] = []
         self._logger = logger or logging.getLogger(__name__)
 
     def register_event(self, event_name: str, *, owner: str, description: str = "") -> None:
@@ -56,6 +58,10 @@ class EventBus:
         """Возвращает объявления событий, отсортированные по имени."""
         return tuple(self._definitions[name] for name in sorted(self._definitions))
 
+    def emitted_events(self) -> tuple[Event, ...]:
+        """Возвращает историю отправленных событий в порядке отправки."""
+        return tuple(self._event_history)
+
     def subscribe(self, event_name: str, handler: EventHandler) -> None:
         handlers = self._handlers.setdefault(event_name, [])
         if handler not in handlers:
@@ -77,6 +83,7 @@ class EventBus:
             raise ValueError(f"Событие {event_name!r} не зарегистрировано.")
         name = event_name
         event = Event(name=name, payload=dict(payload))
+        self._event_history.append(event)
 
         async def deliver(handler: EventHandler) -> Exception | None:
             try:

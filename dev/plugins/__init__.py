@@ -10,6 +10,7 @@ from .predlojka import PredlojkaPlugin
 from .weather import WeatherPlugin
 from .sponsorship import SponsorshipPlugin
 from .mafia import MafiaPlugin
+from .vk import VKPlugin
 
 __all__ = [
     'AchievementsPlugin',
@@ -24,4 +25,5 @@ __all__ = [
     'WeatherPlugin',
     'SponsorshipPlugin',
     'MafiaPlugin',
+    'VKPlugin',
 ]

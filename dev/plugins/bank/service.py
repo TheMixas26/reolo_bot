@@ -5,8 +5,7 @@ from pathlib import Path
 from plugins.core_plugin.stats import log_event
 from core.context import TEXT
 from core.events import Event
-from database.sqlite_db import user_exists
-from .db import add_balance, get_balance, set_balance
+from .db import add_balance, get_balance, set_balance, transfer_balance
 from settings import BANK_TRANSFER_COMMISSION, CURRENCY_NAME_GENITIVE, POST_REWARD_PER_APPROVED_POST
 
 CURRENCY_INFO_PATH = Path("dev/varibles/currency_info.txt")
@@ -111,20 +110,22 @@ def view_currency_info() -> str:
 async def get_money(message, amount: int) -> None:
     try:
         to_user_id = int(message.text)
-        if not await user_exists(to_user_id):
-            await message.answer(TEXT("err", "no_bank_account"))
-            return
-
         sender_id = message.from_user.id
-        sender_balance = await get_balance(sender_id)
-        if sender_balance < amount:
-            await message.answer(TEXT("err", "not_enought_money"))
-            return
-
         commission_amount = amount * BANK_TRANSFER_COMMISSION
         credited_amount = amount - commission_amount
-        await set_balance(to_user_id, await get_balance(to_user_id) + credited_amount)
-        await set_balance(sender_id, sender_balance - amount)
+        transfer_result = await transfer_balance(
+            sender_id,
+            to_user_id,
+            amount,
+            credited_amount,
+        )
+
+        if transfer_result == "account_missing":
+            await message.answer(TEXT("err", "no_bank_account"))
+            return
+        if transfer_result == "insufficient_funds":
+            await message.answer(TEXT("err", "not_enought_money"))
+            return
 
         await message.answer(TEXT("transfer_success"))
         await message.bot.send_message(to_user_id, TEXT("notification", "transfer"))

@@ -12,7 +12,7 @@ It:
 - runs `python -m pytest -q` before starting bots;
 - starts the background scheduler;
 - runs the main, RPG and bank Telegram bots as parallel polling tasks in one asyncio application;
-- keeps the VK listener disabled in the current `enabled_plugins` list;
+- starts the VK listener when `[vk].enabled = true`;
 - restarts Telegram bot polling when it fails.
 
 ## Directory Structure
@@ -78,15 +78,15 @@ texts.json     text templates
 
 ## Publishing
 
-Publishing is located in `dev/posting/`.
-
-- `models.py` describes posts, platforms and publishing targets;
-- `services.py` contains `PostPublisher`;
-- `runtime.py` builds adapters from `AppContext` settings loaded by `dev/config.py` from `dev/config.toml`;
-- `adapters/telegram.py` publishes to Telegram;
-- `adapters/vk.py` publishes to VK.
-
-Telegram is active by default. VK is added when the config contains `VK_TOKEN` and one destination identifier: `VK_OWNER_ID` or `VK_GROUP_ID`.
+The shared post model and `PostPublisher` are in
+`dev/core/posting.py`. Platform plugins register their adapters and destinations
+with `AppContext.post_publisher`; incoming messages are distributed through the
+`platform.message_received` event. Telegram publishing is implemented in
+`dev/plugins/predlojka/platform_adapters.py`; the VK API client and wall
+publishing are in `dev/plugins/vk/adapter.py`, and its listener is managed by the
+`AppContext` lifecycle. Plugins do not import each other's handlers. The default
+destination follows the source platform. Direct-message replies use the platform
+and chat stored in `PostOrigin`.
 
 ## Main Data
 

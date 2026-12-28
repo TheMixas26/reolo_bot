@@ -7,9 +7,22 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from database.sqlite_db import create_user_if_missing, user_exists
-from .classes import MediaAttachment, MediaType, Platform, Post, PostAuthor, PostOrigin, PostFactory, PostFormatter
+from core.posting import (
+    MediaAttachment,
+    MediaType,
+    Platform,
+    Post,
+    PostAuthor,
+    PostOrigin,
+    PostTarget,
+)
+from .classes import (
+    PostFactory,
+    PostFormatter,
+    PostParser,
+)
 from aiogram import types
-from .classes import to_storage_user_id, PostParser
+from .classes import to_storage_user_id
 from core.context import TEXT
 from html import escape
 
@@ -93,6 +106,15 @@ def _serialize_post(post: Post) -> dict:
             }
             for attachment in post.attachments
         ],
+        "targets": [
+            {
+                "platform": target.platform.value,
+                "destination_id": target.destination_id,
+                "name": target.name,
+            }
+            for target in post.targets
+        ],
+        "publish_at": post.publish_at.isoformat() if post.publish_at else None,
     }
 
 
@@ -289,6 +311,15 @@ def _deserialize_post(data: dict) -> Post:
             )
             for item in data.get("attachments") or []
         ],
+        targets=[
+            PostTarget(
+                platform=Platform(item["platform"]),
+                destination_id=item["destination_id"],
+                name=item["name"],
+            )
+            for item in data.get("targets") or []
+        ],
+        publish_at=datetime.fromisoformat(data["publish_at"]) if data.get("publish_at") else None,
     )
 
 

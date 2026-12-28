@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import logging
+import signal
 import subprocess
 import sys
-import argparse
 
 import config as cfg
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -39,7 +40,7 @@ enabled_plugins = [
     BirthdaysPlugin,
     WeatherPlugin,
     AIPlugin,
-    # VKPlugin,
+    VKPlugin,
     AdminUtilsPlugin,
     BankPlugin,
     AchievementsPlugin,
@@ -49,6 +50,7 @@ enabled_plugins = [
     MafiaPlugin,
     # PassportPlugin,
 ]
+active_plugins = list(enabled_plugins)
 
 DEBUG_MODE = False
 HIBERNATION = False
@@ -59,7 +61,7 @@ varya = None
 
 
 def _initialize_application() -> None:
-    global DEBUG_MODE, HIBERNATION, scheduler, context, kochegar, varya
+    global DEBUG_MODE, HIBERNATION, scheduler, context, kochegar, varya, active_plugins
 
     config = cfg.load_config()
     DEBUG_MODE = config.app.debug_mode
@@ -85,11 +87,13 @@ def _initialize_application() -> None:
         telegram_admin_target=config.ids.admin,
     )
 
+    active_plugins = list(enabled_plugins)
+
     kochegar = context.logger_factory("core", persona="Кочегар")
     varya = context.logger_factory("predlojka", persona="Варя")
-    load_texts(enabled_plugins)
+    load_texts(active_plugins)
     CorePlugin.setup(context)
-    for plugin in enabled_plugins:
+    for plugin in active_plugins:
         plugin.setup(context)
 
 
@@ -131,7 +135,7 @@ async def run_pre_launch_tests():
 
 async def initialize_plugins() -> None:
     """Инициализирует схемы БД и сиды плагинов после старта event loop."""
-    for plugin in (CorePlugin, *enabled_plugins):
+    for plugin in (CorePlugin, *active_plugins):
         initializer = getattr(plugin, "initialize", None)
         if initializer is None:
             continue
@@ -176,12 +180,42 @@ async def run(
     varya.say("Я на месте. (•̀ᴗ•́)و")
 
     try:
-        await context.start_telegram_bots()
+        await context.start()
         if notify_admin:
             await context.predlojka_bot.send_message(context.admin, TEXT("successfully_started"))
     finally:
         scheduler.shutdown(wait=False)
-        await context.close_telegram_bots()
+        await context.close()
+
+
+async def _run_until_stopped(
+    args: argparse.Namespace,
+    stop_event: asyncio.Event,
+) -> None:
+    run_task = asyncio.create_task(
+        run(
+            skip_tests=args.skip_tests,
+            notify_admin=args.notify_admin,
+            all_texts=args.all_texts,
+        )
+    )
+    stop_task = asyncio.create_task(stop_event.wait())
+
+    done, _ = await asyncio.wait(
+        (run_task, stop_task),
+        return_when=asyncio.FIRST_COMPLETED,
+    )
+
+    if stop_task in done:
+        run_task.cancel()
+        try:
+            await run_task
+        except asyncio.CancelledError:
+            pass
+    else:
+        stop_task.cancel()
+        await asyncio.gather(stop_task, return_exceptions=True)
+        await run_task
 
 
 if __name__ == "__main__":
@@ -190,61 +224,16 @@ if __name__ == "__main__":
     parser.add_argument("--all-texts", action="store_true", help="Создать единный файл со всеми текстами")
     parser.add_argument("--notify-admin", action="store_true", help="Оповестить админа об успешном запуске")
     args = parser.parse_args()
-    # TODO: Добавить больше полезных и интересных аргументов, мало ли, пригодится
-
-
-
-    import signal
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
 
     stop_event = asyncio.Event()
 
     def _on_signal() -> None:
-        kochegar.say("Остановка по сигналу.")
+        if kochegar is not None:
+            kochegar.say("Остановка по сигналу.")
         logger.info("Остановка всех ботов.")
-
-        try:
-            stop_event.set()
-        except Exception:
-            pass
-        # ctrl+C не работает вашу мать, я когда-нибудь уже починю этот шизофренический бред???
-        # Похер, фиганём ФУНКЦИЮ ДЛЯ ВЫКЛЮЧЕНИЯ БЛЯТЬ
-        async def _shutdown():
-            """
-            P.S. Эта херня работает!!!! Вызывая ошибку на очень много строк.... Но это успешно завершает процесс!!!!
-            Когда-нибудь я это исправлю, # TODO: почини это
-            """
-            try:
-                # -задачи
-                try:
-                    scheduler.shutdown(wait=False)
-                except Exception:
-                    pass
-
-                # умоляю на коленях ботов выключиться
-                try:
-                    await context.close_telegram_bots()
-                except Exception:
-                    pass
-
-                # прочая ересь, мало ли, что там ещё мешает мне
-                current = asyncio.current_task()
-                tasks = [t for t in asyncio.all_tasks() if t is not current]
-                for t in tasks:
-                    t.cancel()
-                if tasks:
-                    await asyncio.gather(*tasks, return_exceptions=True)
-            finally:
-                try:
-                    loop.stop()
-                except Exception:
-                    pass
-
-        try:
-            loop.call_soon_threadsafe(lambda: asyncio.create_task(_shutdown()))
-        except Exception:
-            pass
+        stop_event.set()
 
     for _sig in (signal.SIGINT, signal.SIGTERM):
         try:
@@ -252,20 +241,13 @@ if __name__ == "__main__":
         except NotImplementedError:
             pass
 
-    async def _run_and_wait():
-        task = asyncio.create_task(run(
-            skip_tests=args.skip_tests,
-            notify_admin=args.notify_admin,
-            all_texts=args.all_texts,
-        )) # TODO: Угадайте что, разумеется это не работает! Починить...
-        await stop_event.wait()
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
-
     try:
-        loop.run_until_complete(_run_and_wait())
+        loop.run_until_complete(_run_until_stopped(args, stop_event))
     finally:
+        for _sig in (signal.SIGINT, signal.SIGTERM):
+            try:
+                loop.remove_signal_handler(_sig)
+            except (NotImplementedError, RuntimeError):
+                pass
+        asyncio.set_event_loop(None)
         loop.close()

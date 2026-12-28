@@ -28,8 +28,9 @@ The project runs three Telegram bots:
 
 Their launch is coordinated through one entrypoint: `dev/main.py`.
 
-The VK adapter is currently disabled in `dev/main.py`. To enable it, add `VKPlugin`
-to `enabled_plugins` and configure the `[vk]` section in `dev/config.toml`.
+The VK plugin starts automatically when `[vk].enabled = true` in
+`dev/config.toml`. VK submissions are published to the configured community wall,
+and replies are routed back to the original VK chat.
 
 ## Key Scenarios
 

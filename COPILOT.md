@@ -1,180 +1,140 @@
-I'll analyze the codebase for potential performance issues. Let me start by exploring the repository structure and understanding the code.Let me search for Python files in this repository:Let me examine more of the codebase, particularly the bank and database-related files:Based on my analysis of the code, here are the key performance issues I found:
+# Инструкции для работы с репозиторием
 
-## Critical Performance Issues
+## Назначение проекта
 
-### 1. **N+1 Query Problem in Bank Transfers** (Most Critical)
-**File:** `dev/plugins/bank/service.py` (lines 43-59)
+`reolo_bot` — асинхронная Telegram/VK-система для канала «Имперский Вестник».
+Основная точка входа — `dev/main.py`. Проект запускает основного бота,
+банковый бот и RPG-бот в одном asyncio-приложении.
 
-```python
-def get_money(message, amount: int) -> None:
-    # ...
-    sender_balance = get_balance(sender_id)  # ← 1st query
-    # ...
-    set_balance(to_user_id, get_balance(to_user_id) + credited_amount)  # ← 2nd query
-    set_balance(sender_id, sender_balance - amount)  # ← 3rd query
+Перед изменениями изучите также [README.md](README.md) и документацию в
+`doc/ru/`. Архитектурные правила описаны в `doc/ru/architecture.md`.
+
+## Как запускать проект
+
+Устанавливать зависимости и запускать боты следует из корня репозитория:
+
+```bash
+python -m pip install -r requirements.txt
+python dev/setup_config.py
+python dev/main.py
 ```
 
-**Problem:** For a single transfer, you're executing 3 separate database queries with lock overhead. This is inefficient and error-prone (potential race conditions even with locking).
+Секреты и токены хранятся в локальном `dev/config.toml`. Переменная
+`DATABASE_URL` переопределяет подключение к PostgreSQL.
+Не добавляйте токены, пароли и локальные конфигурации в код или коммиты.
 
-**Fix:** Use a single atomic transaction:
-```python
-def transfer_money(from_user_id: int, to_user_id: int, amount: float) -> None:
-    with _DB_LOCK:
-        # Single atomic update
-        _conn.execute("""
-            BEGIN IMMEDIATE;
-            UPDATE user_accounts SET balance = balance - ? WHERE user_id = ?;
-            UPDATE user_accounts SET balance = balance + ? WHERE user_id = ?;
-            COMMIT;
-        """, (amount, from_user_id, credited_amount, to_user_id))
+Перед запуском `dev/main.py` выполняет `python -m pytest -q`. Для ручной
+проверки используйте ту же команду.
+
+Для быстрого запуска только одного набора тестов используйте, например:
+
+```bash
+python -m pytest -q tests/test_bank_service.py
 ```
 
----
+## Структура кода
 
-### 2. **Nested Lock in `add_balance()`**
-**File:** `dev/plugins/bank/db.py` (lines 19-26)
+- `dev/main.py` — инициализация приложения и запуск ботов.
+- `dev/core/` — общий контекст, события, фильтры, permissions и задачи.
+- `dev/database/` — PostgreSQL-подключение и хранилища данных.
+- `dev/plugins/` — независимые функциональные модули.
+- `dev/plugin_template/` — пример структуры нового плагина.
+- `dev/settings.py` — несекретные публичные настройки.
+- `dev/plugins/*/texts.json` — пользовательские текстовые шаблоны.
+- `tests/` — pytest-тесты и общие заглушки для модулей.
 
-```python
-def add_balance(user_id: int, amount: float) -> float:
-    with _DB_LOCK:  # ← Outer lock
-        current_balance = get_balance(user_id)  # ← Calls get_balance() 
-        # which tries to acquire the SAME lock again
+Обычная структура плагина:
+
+```text
+plugin.py    setup и регистрация плагина
+handlers.py  Telegram handlers и callback handlers
+jobs.py      фоновые задачи
+service.py   бизнес-логика
+db.py        операции с базой плагина
+texts.json   локализованные тексты плагина
 ```
 
-**Problem:** `get_balance()` also uses `_DB_LOCK`, creating a reentrant lock issue. While Python's `RLock` handles this, it's inefficient and indicates poor design.
+## Правила разработки
 
-**Fix:** Create an internal version without locking:
-```python
-def _get_balance_unlocked(user_id: int) -> float:
-    row = _conn.execute("SELECT balance FROM user_accounts WHERE user_id = ?", (user_id,)).fetchone()
-    return row["balance"] if row else 0
+- Сохраняйте асинхронную архитектуру: database и aiogram-функции должны быть
+  async, а для файлового I/O не создавайте блокирующие вызовы в async-пути.
+- Операции с PostgreSQL выполняйте через `dev/database/connection.py`
+  (`execute`, `fetchrow`, `fetch` или `fetchval`), не через устаревшее SQLite API.
+- Не используйте строки SQL без параметров; передавайте значения через `$1`,
+  `$2` и последующие placeholders asyncpg.
+- Для изменения баланса и других финансовых операций используйте атомарные
+  транзакции или SQL-запросы с `RETURNING`; не смешивайте чтение и запись в
+  несколько независимых обновлений.
+- Плагины получают общий `AppContext` через `setup(context)`. Регистрируйте
+  маршрутизаторы через `context.include_router(...)`, фоновые задачи через
+  `context.scheduler`, а межмодульные сообщения через `context.events`.
+- Для пользовательских ответов используйте `TEXT(...)` и ключи из JSON-файлов.
+  Не дублируйте новые строки прямо в handlers и services.
+- Следуйте существующему именованию модулей и публичных функций плагина.
+- Не возвращайте секреты или внутренние сообщения об ошибках пользователю.
+  Логируйте диагностические сведения через логгер приложения.
+- Не меняйте `enabled_plugins` и подключение VK/других адаптеров без явной задачи.
+- Не редактируйте generated/runtime-файлы вида `all_texts.json`,
+  `bot_errors.log`, содержимое `dev/varibles/` и локальные файлы конфигурации,
+  если изменение явно не относится к задаче.
 
-def add_balance(user_id: int, amount: float) -> float:
-    with _DB_LOCK:
-        current = _get_balance_unlocked(user_id)
-        new = current + amount
-        _conn.execute("UPDATE user_accounts SET balance = ? WHERE user_id = ?", (new, user_id))
-        _conn.commit()
-        return new
-```
+## Текстовые ресурсы
 
----
-
-### 3. **Pickle File I/O for Currency Info**
-**File:** `dev/plugins/bank/service.py` (lines 32-40)
-
-```python
-def view_currency_info() -> str:
-    with CURRENCY_INFO_PATH.open("rb") as file:
-        currency_info = pickle.load(file)  # ← Disk I/O + deserialization
-    exchange_rate = currency_info[0] / currency_info[1]
-```
-
-**Problem:** Reads from disk every call. No caching. Pickle is also a security risk and slow.
-
-**Fix:** Cache in memory or use database:
-```python
-_currency_cache = None
-_cache_timestamp = 0
-
-def view_currency_info() -> str:
-    global _currency_cache, _cache_timestamp
-    now = time.time()
-    if _currency_cache is None or now - _cache_timestamp > 300:  # 5-min cache
-        with CURRENCY_INFO_PATH.open("r") as f:
-            data = json.load(f)  # Use JSON instead of pickle
-        _currency_cache = data
-        _cache_timestamp = now
-    # ...
-```
-
----
-
-### 4. **Inefficient Balance Checking Before Transfer**
-**File:** `dev/plugins/bank/service.py` (lines 51-54)
+Тексты загружаются из `dev/plugins/*/texts.json` и объединяются
+`dev/plugins/core_plugin/dialogue_loader.py`.
 
 ```python
-sender_balance = get_balance(sender_id)
-if sender_balance < amount:  # Check happens
-    bank_bot.reply_to(message, TEXT("err", "not_enought_money"))
-    return
+TEXT("bank", "transfer_success")
+TEXT("err", "not_enought_money")
 ```
 
-Then later:
-```python
-set_balance(sender_id, sender_balance - amount)  # Another UPDATE happens
-```
-
-**Problem:** Pre-check is raceable. Use SQL CASE or CHECK constraint:
-```python
-with _DB_LOCK:
-    cursor = _conn.execute("""
-        UPDATE user_accounts 
-        SET balance = balance - ? 
-        WHERE user_id = ? AND balance >= ?
-    """, (amount, sender_id, amount))
-    
-    if cursor.rowcount == 0:
-        # Insufficient funds
-```
-
----
-
-### 5. **Missing Database Indexes**
-**File:** `dev/database/sqlite_db.py`
-
-**Problem:** Tables like `user_achievements`, `inventory`, `card_event_rewards` use composite PRIMARY KEYs but lack indexes on frequently queried columns.
-
-**Fix:** Add indexes:
-```python
-CREATE INDEX IF NOT EXISTS idx_user_achievements_user ON user_achievements(user_id);
-CREATE INDEX IF NOT EXISTS idx_inventory_user ON inventory(user_id);
-CREATE INDEX IF NOT EXISTS idx_card_event_rewards_user ON card_event_rewards(user_id);
-```
-
----
-
-### 6. **Synchronous File I/O in Telegram Handler**
-**File:** `dev/plugins/bank/service.py` (lines 16-29)
+Ключи могут разделяться в вызове через слеши или отдельными
+аргументами. Оба варианта поддерживаются:
 
 ```python
-def edit_currency_info(message, bats: int, rubles: int) -> None:
-    CURRENCY_INFO_PATH.parent.mkdir(parents=True, exist_ok=True)  # ← Blocking I/O
-    with CURRENCY_INFO_PATH.open("wb") as file:
-        pickle.dump([bats, rubles], file)  # ← Blocking I/O
-    bank_bot.reply_to(message, TEXT("currency_changed"))  # ← Blocks until I/O
+TEXT("bank/transfer_success")
+TEXT("bank", "transfer_success")
 ```
 
-**Problem:** Blocks the Telegram handler thread during disk writes.
+После изменения JSON проверьте, что используемые в коде ключи существуют, а
+строки с подстановками форматируются именованными аргументами.
 
-**Fix:** Use async or defer to background thread:
-```python
-def edit_currency_info(message, bats: int, rubles: int) -> None:
-    def _save():
-        Path(CURRENCY_INFO_PATH).parent.mkdir(parents=True, exist_ok=True)
-        with open(CURRENCY_INFO_PATH, "w") as f:
-            json.dump([bats, rubles], f)  # Use JSON
-    
-    thread = Thread(target=_save, daemon=True)
-    thread.start()
-    bank_bot.reply_to(message, TEXT("currency_changed"))
+## База данных
+
+Основная база данных — PostgreSQL. При старте плагинов выполняется асинхронная
+инициализация через метод `initialize(context)`, если он определён.
+Схемы и миграционные SQL-функции находятся в `dev/database/sqlite_db.py`
+и модулях плагинов.
+
+При изменении схемы проверьте все места чтения и записи таблицы. Не удаляйте
+устаревшие поля или переименовывайте таблицы, не учитывая обратную совместимость
+и тесты.
+
+## Тестирование
+
+Минимальный набор проверок перед сдачей изменений:
+
+```bash
+python -m pytest -q
 ```
 
----
+При локальных изменениях достаточно сначала запустить затрагиваемый тестовый
+файл, затем полный набор. В тестах не используйте реальную PostgreSQL-базу,
+токены или внешние сервисы. Используйте существующие fixtures и заглушки из
+`tests/support.py`.
 
-### 7. **No Prepared Statements Reuse**
-Currently, every DB operation creates and parses SQL. With high load, consider prepared statements or an ORM.
+Новые функции и исправления должны сопровождаться небольшими pytest-тестами,
+если существует подходящий тестовый модуль. Не проверяйте только константы или
+очевидные свойства реализации.
 
----
+## Обновление документации
 
-## Summary Table
+Обновляйте документацию в `doc/ru/` и `doc/en/`, если изменение меняет:
 
-| Issue | Severity | Impact | Quick Fix |
-|-------|----------|--------|-----------|
-| N+1 queries in transfers | 🔴 High | Slow transfers, race conditions | Use single atomic transaction |
-| Nested locks | 🔴 High | Deadlock potential, inefficiency | Separate locked/unlocked functions |
-| Pickle file caching | 🟠 Medium | 100% disk I/O on every call | Add in-memory cache (JSON) |
-| Missing indexes | 🟠 Medium | O(n) queries on large tables | Add composite indexes |
-| Blocking I/O in handlers | 🟠 Medium | Telegram bot latency | Defer to background thread |
+- запуск или настройку;
+- структуру плагинов;
+- публичные команды;
+- формат хранения данных;
+- активные интеграции.
 
-The bank transfer logic is the most critical area to fix.
+Не исправляйте случайно замеченные несвязанные части документации или кода.
