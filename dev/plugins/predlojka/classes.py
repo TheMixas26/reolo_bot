@@ -63,6 +63,23 @@ class PostParser:
         return normalized.strip()
 
     @staticmethod
+    def iter_submission_tags(raw_text: str):
+        previous_tag_end: int | None = None
+        for match in TAG_PATTERN.finditer(raw_text):
+            start, end = match.span()
+            previous_char = raw_text[start - 1] if start > 0 else ""
+            starts_new_tag = (
+                start == 0
+                or not (previous_char.isalnum() or previous_char == "_")
+                or previous_tag_end == start
+            )
+            if not starts_new_tag:
+                previous_tag_end = None
+                continue
+            yield match
+            previous_tag_end = end
+
+    @staticmethod
     def parse_submission_text(text: str | None) -> ParsedSubmission:
         raw_text = text or ""
         public_tags: list[str] = []
@@ -88,23 +105,11 @@ class PostParser:
 
         parts: list[str] = []
         last_index = 0
-        previous_tag_end: int | None = None
-        for match in TAG_PATTERN.finditer(raw_text):
+        for match in PostParser.iter_submission_tags(raw_text):
             start, end = match.span()
-            previous_char = raw_text[start - 1] if start > 0 else ""
-            starts_new_tag = (
-                start == 0
-                or not (previous_char.isalnum() or previous_char == "_")
-                or previous_tag_end == start
-            )
-            if not starts_new_tag:
-                previous_tag_end = None
-                continue
-
             parts.append(raw_text[last_index:start])
             _handle_tag(match.group(0).lower())
             last_index = end
-            previous_tag_end = end
 
         parts.append(raw_text[last_index:])
         clean_text = "".join(parts)
