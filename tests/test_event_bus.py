@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import logging
+import tempfile
 import types
 import unittest
+import weakref
+from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
 from tests.support import isolated_project_imports
@@ -63,6 +67,97 @@ class EventBusTests(unittest.TestCase):
                 )
 
             asyncio.run(run())
+
+    def test_default_history_evicts_the_oldest_event(self):
+        with isolated_project_imports():
+            from core.events import EventBus
+
+            async def run():
+                bus = EventBus()
+                bus.register_event("test.sample", owner="test")
+                item = Mock()
+                first_item = weakref.ref(item)
+                await bus.emit("test.sample", seq=0, item=item)
+                del item
+                for seq in range(1, 101):
+                    await bus.emit("test.sample", seq=seq)
+
+                events = bus.emitted_events()
+                self.assertEqual(len(events), 100)
+                self.assertEqual([event.payload["seq"] for event in events], list(range(1, 101)))
+                self.assertEqual(bus.history_size, len(events))
+                gc.collect()
+                self.assertIsNone(first_item())
+
+            asyncio.run(run())
+
+    def test_history_limit_does_not_limit_delivery(self):
+        with isolated_project_imports():
+            from core.events import EventBus
+
+            async def run(capacity, expected):
+                bus = EventBus(history_capacity=capacity)
+                received = []
+                for name in ("post.approved", "ai.requested"):
+                    bus.register_event(name, owner="test")
+                    bus.subscribe(name, received.append)
+
+                for seq, name in enumerate(("post.approved", "ai.requested", "post.approved")):
+                    self.assertEqual(await bus.emit(name, seq=seq), [])
+
+                self.assertEqual([event.payload["seq"] for event in received], [0, 1, 2])
+                self.assertEqual([event.payload["seq"] for event in bus.emitted_events()], expected)
+                self.assertEqual(bus.history_size, len(expected))
+
+            for capacity, expected in ((0, []), (2, [1, 2])):
+                with self.subTest(capacity=capacity):
+                    asyncio.run(run(capacity, expected))
+
+    def test_app_context_reads_event_history_capacity_from_toml(self):
+        with isolated_project_imports(), tempfile.TemporaryDirectory() as directory:
+            from config import ConfigError, load_config
+            from core.context import AppContext
+
+            path = Path(directory) / "config.toml"
+            config = """
+config_version = "1.0.0"
+database = { host = "test", port = 5432, user = "test", password = "test", name = "test" }
+tokens.normal = { predlojka = "test", rpg = "test", bank = "test" }
+ids.normal = { channel = 1, admin = 2, channel_red = 3, chat_mishas_den = 4, backup_chat = 5 }
+locations = {}
+ai = { catalog_id = "test", key_id = "test", secret_key = "test" }
+vk = { enabled = false, group_id = 0, owner_id = 0, api_version = "test" }
+[app]
+debug_mode = false
+hibernation = false
+private_channel = "test"
+"""
+            for setting, expected in (
+                ("", 2),
+                ("event_history_capacity = 1", 1),
+                ("event_history_capacity = 0", 0),
+            ):
+                with self.subTest(setting=setting):
+                    path.write_text(config + setting, encoding="utf-8")
+                    context = AppContext(
+                        scheduler=Mock(),
+                        logger=logging.getLogger("test"),
+                        config=load_config(path),
+                        admin_id=2,
+                        chat_mishas_den=4,
+                        channel=1,
+                        debug_status=False,
+                        hybernation_status=False,
+                    )
+                    for seq in range(2):
+                        asyncio.run(context.events.emit("platform.message_received", seq=seq))
+                    self.assertEqual(len(context.events.emitted_events()), expected)
+
+            for value in ("-1", "false", "1.5", '"2"'):
+                with self.subTest(value=value):
+                    path.write_text(config + "event_history_capacity = " + value, encoding="utf-8")
+                    with self.assertRaisesRegex(ConfigError, "event_history_capacity"):
+                        load_config(path)
 
     def test_bank_and_achievements_subscribe_to_approved_post(self):
         with isolated_project_imports():

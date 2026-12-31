@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import sys
 import tomllib
 
 from dataclasses import dataclass
@@ -29,6 +30,7 @@ class AppConfig:
     hibernation: bool
     private_channel: str
     mode: str
+    event_history_capacity: int | None = None
 
 
 @dataclass(frozen=True)
@@ -195,13 +197,22 @@ def load_config(
 
     mode = "debug" if debug_mode else "normal"
 
+    event_history_capacity = None
+    if "event_history_capacity" in app:
+        event_history_capacity = get_int(app, "event_history_capacity", "app")
+        if not 0 <= event_history_capacity <= sys.maxsize:
+            raise ConfigError(
+                f"Параметр 'event_history_capacity' в [app] должен быть от 0 до {sys.maxsize}"
+            )
+
     app_config = AppConfig(
         debug_mode=debug_mode,
         hibernation=get_bool(app, "hibernation", "app"),
         private_channel=get_required(
             app, "private_channel", "app"
         ),
-        mode=mode
+        mode=mode,
+        event_history_capacity=event_history_capacity
     )
 
     # ---------------- PostgreSQL ----------------
