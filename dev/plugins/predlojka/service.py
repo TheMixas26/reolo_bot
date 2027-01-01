@@ -24,13 +24,9 @@ from .classes import (
 from aiogram import types
 from .classes import to_storage_user_id
 from core.context import TEXT
-from html import escape
+from .formatting import apply_html_entities, format_album_captions
 
 logger = logging.getLogger(__name__)
-
-
-def apply_html_entities(text, entities=None, custom_subs=None):
-    return escape(text or "")
 
 predlojka_bot = None
 channel = None
@@ -184,9 +180,8 @@ def create_post_from_media_group(messages: list) -> Post:
                 attachments.append(MediaAttachment(media_type=MediaType.VIDEO, references={Platform.TELEGRAM: message.video.file_id}))
 
         first_message = messages[0]
+        formatted_text, _ = _resolve_album_text_payload(messages)
         raw_text = "\n".join(item.caption for item in messages if item.caption)
-        formatted_source, _ = _resolve_album_text_payload(messages)
-        formatted_text = _strip_submission_tags_from_formatted_text(formatted_source) if formatted_source else None
         text_parse_mode = "HTML" if formatted_text else None
         author = PostAuthor(
             user_id=first_message.from_user.id,
@@ -208,13 +203,10 @@ def create_post_from_media_group(messages: list) -> Post:
 
 
 def _build_formatted_text(text: str | None, entities: list | None) -> tuple[str | None, str | None]:
-        if not text:
-            return None, None
-        formatted = apply_html_entities(text, entities, None)
-        cleaned = _strip_submission_tags_from_formatted_text(formatted)
-        if not cleaned:
-            return None, None
-        return cleaned, "HTML"
+    if not text:
+        return None, None
+    formatted = apply_html_entities(text, entities, submission=True)
+    return (formatted, "HTML") if formatted else (None, None)
 
 
 def _resolve_text_payload(message) -> tuple[str | None, list | None]:
@@ -225,17 +217,14 @@ def _resolve_text_payload(message) -> tuple[str | None, list | None]:
 
 
 def _resolve_album_text_payload(messages: list) -> tuple[str | None, list | None]:
-    formatted_chunks: list[str] = []
-    for message in messages:
-        caption = getattr(message, "caption", None)
-        if not caption:
-            continue
-        formatted_chunks.append(
-            apply_html_entities(caption, getattr(message, "caption_entities", None), None)
-        )
-    if not formatted_chunks:
+    captions = [
+        (message.caption, getattr(message, "caption_entities", None))
+        for message in messages if getattr(message, "caption", None)
+    ]
+    if not captions:
         return None, None
-    return "\n".join(formatted_chunks), []
+    return format_album_captions(captions) or None, []
+
 
 def _resolve_rendered_text(post: Post, rendered_text: str, parse_mode: str | None) -> tuple[str, str | None]:
     if parse_mode is not None:
@@ -253,36 +242,6 @@ def build_display_name(user) -> str:
     if getattr(user, "username", None):
         return f"@{user.username}"
     return f"id{user.id}"
-
-
-
-
-
-
-
-def _strip_submission_tags_from_formatted_text(formatted_text: str) -> str:
-        if not formatted_text:
-            return ""
-        parts: list[str] = []
-        last_index = 0
-        previous_tag_end: int | None = None
-        for match in PostParser.TAG_PATTERN.finditer(formatted_text):
-            start, end = match.span()
-            previous_char = formatted_text[start - 1] if start > 0 else ""
-            starts_new_tag = (
-                start == 0
-                or not (previous_char.isalnum() or previous_char == "_")
-                or previous_tag_end == start
-            )
-            if not starts_new_tag:
-                previous_tag_end = None
-                continue
-            parts.append(formatted_text[last_index:start])
-            last_index = end
-            previous_tag_end = end
-        parts.append(formatted_text[last_index:])
-        return PostParser._normalize_submission_text("".join(parts))
-
 
 
 def _deserialize_post(data: dict) -> Post:
@@ -326,8 +285,6 @@ def _deserialize_post(data: dict) -> Post:
 def _build_platform_post_from_message(message, content: SubmissionContent) -> Post:
     post = create_post_from_message(message)
     post.text = content.clean_text
-    if post.formatted_text:
-        post.formatted_text = _strip_submission_tags_from_formatted_text(post.formatted_text)
     post.public_tags = list(content.public_tags)
     post.is_anonymous = content.is_anonymous
     post.is_question = content.is_question
@@ -338,8 +295,6 @@ def _build_platform_post_from_message(message, content: SubmissionContent) -> Po
 def _build_platform_post_from_album(items: list, content: SubmissionContent) -> Post:
     post = create_post_from_media_group(items)
     post.text = content.clean_text
-    if post.formatted_text:
-        post.formatted_text = _strip_submission_tags_from_formatted_text(post.formatted_text)
     post.public_tags = list(content.public_tags)
     post.is_anonymous = content.is_anonymous
     post.is_question = content.is_question
