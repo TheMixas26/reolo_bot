@@ -100,6 +100,7 @@ api_version = "5.199"
 
 - `[app].debug_mode` — launch mode for the test environment;
 - `[app].hibernation` — restricted mode for the suggestion bot;
+- `[app].event_history_capacity` — optional [event history limit](#event-history);
 - `[tokens.*]` — Telegram bot tokens for `normal` and `debug` modes;
 - `[ids.*]` — channel, chat and administrator IDs for each mode;
 - `[locations]` — city coordinates for weather forecasts;
@@ -112,6 +113,18 @@ The connection can also be overridden with `DATABASE_URL`; it is consumed throug
 The transfer commission is set in `dev/settings.py` through `BANK_TRANSFER_COMMISSION`.
 
 The imperial calendar is created inside `dev/plugins/calendar/service.py` and reads JavaScript rules from `dev/utils/imperial_date_generator.js`.
+
+## Event History
+
+By default, the event bus keeps the latest 100 events and their payloads in memory
+for diagnostics. All event names share this limit. Each new event displaces the
+oldest once the limit is reached. To change the limit, set `event_history_capacity`
+to a non-negative integer under `[app]` in `dev/config.toml` and restart.
+Use `event_history_capacity = 0` to disable history while delivery continues.
+
+`context.events.history_size` gives the current count. `context.events.emitted_events()`
+returns a tuple of the retained events in emission order. History is lost on restart
+and is never used for replay.
 
 ## Launch
 

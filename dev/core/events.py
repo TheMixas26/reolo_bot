@@ -4,6 +4,7 @@ import asyncio
 import inspect
 import logging
 import re
+from collections import deque
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Mapping
 
@@ -22,17 +23,25 @@ class EventDefinition:
 
 
 EventHandler = Callable[[Event], Awaitable[None] | None]
+DEFAULT_HISTORY_CAPACITY = 100
 _EVENT_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
 
 # TODO: подумать, надо ли мне в проекте ещё CommandBus и QueryBus, при неоюходимости - разработать
 # TODO: пока что метим на... не знаю, 1.3, 1.4?.. Или в одном обновлении с веб-панелью...
 class EventBus:
-    """Доставляет события всем подписчикам параллельно."""
+    """Доставляет события параллельно. При history_capacity=0 история отключена."""
 
-    def __init__(self, logger: logging.Logger | None = None) -> None:
+    def __init__(
+        self, logger: logging.Logger | None = None, *, history_capacity: int | None = None
+    ) -> None:
+        if history_capacity is None:
+            history_capacity = DEFAULT_HISTORY_CAPACITY
+        if isinstance(history_capacity, bool) or not isinstance(history_capacity, int):
+            raise TypeError("history_capacity должен быть целым числом.")
+
         self._definitions: dict[str, EventDefinition] = {}
         self._handlers: dict[str, list[EventHandler]] = {}
-        self._event_history: list[Event] = []
+        self._event_history: deque[Event] = deque(maxlen=history_capacity)
         self._logger = logger or logging.getLogger(__name__)
 
     def register_event(self, event_name: str, *, owner: str, description: str = "") -> None:
@@ -58,8 +67,13 @@ class EventBus:
         """Возвращает объявления событий, отсортированные по имени."""
         return tuple(self._definitions[name] for name in sorted(self._definitions))
 
+    @property
+    def history_size(self) -> int:
+        """Количество событий в диагностической истории."""
+        return len(self._event_history)
+
     def emitted_events(self) -> tuple[Event, ...]:
-        """Возвращает историю отправленных событий в порядке отправки."""
+        """Возвращает снимок последних событий в порядке отправки."""
         return tuple(self._event_history)
 
     def subscribe(self, event_name: str, handler: EventHandler) -> None:

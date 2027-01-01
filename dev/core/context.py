@@ -65,7 +65,11 @@ class AppContext:
         self.ai_service = ai_service
         self.telegram_admin_target = telegram_admin_target
         self.telegram_runtimes: dict[str, BotRuntime] = {}
-        self.events = EventBus(logger.getChild("events"))
+        app_config = getattr(config, "app", None)
+        self.events = EventBus(
+            logger.getChild("events"),
+            history_capacity=getattr(app_config, "event_history_capacity", None),
+        )
         self.events.register_event(
             "platform.message_received",
             owner="core",

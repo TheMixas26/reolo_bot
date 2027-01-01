@@ -17,6 +17,11 @@ Every production bug that matters should end up here and in a permanent automate
    silently returns a coroutine instead of data, so the bot starts but commands break.
    Test: `tests/test_async_db_usage.py`
 
+5. EventBus diagnostic history must evict old events and allow retention to be
+   disabled without interrupting delivery to subscribers.
+   Tests: `tests/test_event_bus.py::EventBusTests::test_default_history_evicts_the_oldest_event`
+   and `tests/test_event_bus.py::EventBusTests::test_history_limit_does_not_limit_delivery`
+
 ## Rule for new bugs
 
 1. Reproduce the bug in a failing test first.
